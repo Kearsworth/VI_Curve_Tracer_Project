@@ -1,0 +1,21 @@
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      # Versions pinned to the ones the real-capture verdicts were checked with, so a new
+      # scikit-learn can't move a borderline verdict without anyone noticing.
+      - run: pip install numpy==2.1.3 scipy==1.15.3 scikit-learn==1.6.1 joblib==1.4.2 matplotlib==3.10.0 pytest pyserial
+      - run: pytest -q
