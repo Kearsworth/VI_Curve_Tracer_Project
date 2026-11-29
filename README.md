@@ -9,6 +9,7 @@ names the part type and flags anomalies.
 ![ESP32](https://img.shields.io/badge/ESP32-Arduino%20core%203.x-E7352C?logo=espressif&logoColor=white)
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-Random%20Forest-F7931E?logo=scikitlearn&logoColor=white)
 ![Real captures](https://img.shields.io/badge/real%20captures-52%2F52%20correct-1b7f3b)
+[![tests](https://github.com/Kearsworth/VI_Curve_Tracer_Project/actions/workflows/tests.yml/badge.svg)](https://github.com/Kearsworth/VI_Curve_Tracer_Project/actions/workflows/tests.yml)
 
 <p align="center">
   <img src="docs/images/case1_breadboard.jpg" width="720" alt="The Case 1 front end on a breadboard">
