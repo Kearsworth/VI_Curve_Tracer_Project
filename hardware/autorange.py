@@ -151,9 +151,12 @@ def plan(z, f, nonlinear):
     return synth.auto_range(z_model(z, f))
 
 
-def describe(z, f):
+def describe(z, f, rr=None):
+    """R, C + R or L + R from the lock-in Z. With rr, reactance under 2 % of Rr counts as the
+    ~1 % channel error floor, not a C or L (judge uses the same floor): a 10 ohm resistor at
+    Rr 221 shows ~1.4 ohm of fake X, which is 13 % of its |Z|."""
     w = 2 * np.pi * f
-    if abs(z.imag) < 0.1 * abs(z):
+    if abs(z.imag) < 0.1 * abs(z) or (rr is not None and abs(z.imag) < 0.02 * rr):
         return f"R = {abs(z):.1f} ohm"
     if z.imag < 0:
         return f"C = {-1 / (w * z.imag) * 1e9:.4g} nF + {z.real:.0f} ohm (series)"
@@ -245,7 +248,7 @@ def main(argv=None):
         cap, raw, z, thd = analyse(lines, rr_now, zero)
         nonlinear = thd > NONLINEAR_THD
         print(f"    |Z| {abs(z):.4g} ohm, angle {np.degrees(np.angle(z)):+.1f} deg, harmonics {thd:.2f}"
-              f" -> {'nonlinear (diode/LED/Zener)' if nonlinear else describe(z, 1000.0)}")
+              f" -> {'nonlinear (diode/LED/Zener)' if nonlinear else describe(z, 1000.0, rr_now)}")
 
         def need_rr(nominal):
             nonlocal rr_now
@@ -268,7 +271,7 @@ def main(argv=None):
             cap_l, raw_l, z_l, thd_l = analyse(lines_low, rr_now, zero)
             if abs(z_l) > 5 * abs(z) and z_l.imag < 0:
                 f2, rr2 = plan(z_l, f_low, False)
-                print(f"    opens up at {f_low:g} Hz ({describe(z_l, f_low)}): plan {f2:.4g} Hz, Rr {actual[rr2]:g}")
+                print(f"    opens up at {f_low:g} Hz ({describe(z_l, f_low, rr_now)}): plan {f2:.4g} Hz, Rr {actual[rr2]:g}")
                 need_rr(rr2)
                 f_hz, rr_nom = f2, rr2
                 lines = capture(ser, f_hz)
@@ -278,7 +281,7 @@ def main(argv=None):
 
     with open(LAST, "w") as fh:
         fh.write("\n".join(lines) + "\n")
-    kind = "nonlinear (diode/LED/Zener)" if nonlinear else describe(z, f_hz)   # an R/C/L value means nothing for a diode
+    kind = "nonlinear (diode/LED/Zener)" if nonlinear else describe(z, f_hz, rr_now)   # an R/C/L value means nothing for a diode
     result = f"{f_hz:.4g} Hz, Rr {rr_now:g} ohm: |Z| {abs(z):.4g} ohm, {kind}, |Z|/Rr {abs(z) / rr_now:.2f}"
     print(f"[4] {result}")
     verdict = ""
