@@ -83,8 +83,9 @@ tests/            pytest tests that encode the invariants (run these after chang
 hardware/         PC side of the board: reader.py (serial frames → raw dict, zero-cal, drift
                   correction), autorange.py (frequency + Rr per part; judge() = final answer),
                   collect.py (guided batch capture), eval_real.py (model on the labelled real
-                  captures), plot_real_signatures.py (README figure), demo_r.py, adc_check.py,
-                  and the two-board-era live demos
+                  captures), plot_real_signatures.py (README figure), demo_replay.py (steps
+                  through the real captures with the full pipeline: the demo without the board),
+                  demo_r.py, adc_check.py, and the two-board-era live demos
   captures/       labelled real Case 1 captures + labels.csv (also run by
                   tests/test_real_captures.py; how to add one: captures/README.md)
   sim/            ngspice/Falstad checks, breadboard layout + schematic generators
@@ -113,6 +114,7 @@ python3 verify.py                           # inference demo on fresh samples
 # from repo root:
 pytest -q                                   # run the invariant tests (do this after edits)
 python3 hardware/eval_real.py               # the model on the labelled real captures
+python3 hardware/demo_replay.py             # step through real captures: the tester without the board
 python3 vi_ml/eval_synth.py                 # synthetic numbers on an unseen set (~1 min)
 ```
 

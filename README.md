@@ -120,6 +120,7 @@ pip install -r requirements.txt
 cd vi_ml && python3 demo.py        # train + save the models, try a few samples
 cd .. && pytest -q                 # invariant tests (188)
 python3 hardware/eval_real.py      # the model on the labelled real captures
+python3 hardware/demo_replay.py    # step through the real captures: the tester's screen, no board
 python3 vi_ml/eval_synth.py        # the synthetic numbers above (~1 min)
 ```
 
@@ -143,7 +144,8 @@ repo. Without one, `autorange.py` runs without the offset correction and `collec
 vi_ml/            ML pipeline: synth · calibrate · features · train · verify · demo · eval_synth
 hardware/         reader.py (serial → raw dict) · autorange.py (auto-range + final answer)
                   collect.py (guided batch capture) · eval_real.py · plot_real_signatures.py
-                  demo_r.py · adc_check.py · live demos from the two-board days
+                  demo_replay.py (real captures, no board needed) · demo_r.py · adc_check.py
+                  live demos from the two-board days
   captures/       labelled real captures + labels.csv
   sim/            circuit checks: ngspice/Falstad, breadboard layout and schematic generators
 firmware/esp32/   case1/ (the board in use) · dual_core/ · loopback/ · standalone/ · dual_board/ (retired)
