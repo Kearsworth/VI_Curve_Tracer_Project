@@ -28,7 +28,8 @@ form; Phase B (real data) is under way.**
   reads a GPIO32 offset reference that `reader.py` uses to cancel ADC offset drift.
 - **PC: `hardware/reader.py` → the unchanged ML pipeline.** `hardware/autorange.py` picks frequency
   and Rr with `synth.auto_range`, then `autorange.judge` gives the final answer: the model's
-  verdict, FAULTY for open/short, or OUT_OF_RANGE when |Z|/Rr is outside 0.25–4.
+  verdict, FAULTY for open/short, OUT_OF_RANGE when |Z|/Rr is outside 0.25–4, or REVIEW when
+  the model's p_faulty is 0.3–0.7 (since 2026-11-30; 1.9 % of unseen synthetic parts).
 - **ML: trained on synthetic data only** (14,400 samples since 2026-11-28): any value of
   R/C/L/D/LED/Zener, simulated auto-range, measured board imperfections, 14 features. On 7,200
   unseen synthetic samples (`python3 vi_ml/eval_synth.py`): health 98.4 % (good called GOOD
@@ -59,7 +60,7 @@ form; Phase B (real data) is under way.**
    verdict:  GOOD / FAULTY  (+ confidence, detected type, anomaly flag)
         │  hardware/autorange.judge → open/short and range check from the lock-in |Z|
         ▼
-   final answer:  GOOD / FAULTY / OUT_OF_RANGE  (+ measured value)
+   final answer:  GOOD / FAULTY / OUT_OF_RANGE / REVIEW  (+ measured value)
 ```
 
 **Golden rule:** the *same* `calibrate` + `features` code runs at training time and at
@@ -190,8 +191,8 @@ why and ask first. (Full reasoning in `docs/DESIGN.md`.)
 2. Swap C5/C6 to 1 nF when the parts arrive, redo the zero-cal, then re-check the noise and the
    ~1 % error at 91–333 Hz.
 3. A long run of the GPIO32 drift correction (tens of minutes, a power cycle).
-4. Soft faults (Phase C): RF vs SVM/ANN on the 14 features, ESR tilt and knee features, a
-   confidence "review band".
+4. Soft faults (Phase C): ESR tilt and knee features (the review band can't reach the
+   confident misses, e.g. high-ESR C).
 5. UI (not designed yet — will plan later).
 
 ## 10. Pointers

@@ -79,7 +79,7 @@ verify(raw) -> {
 
 ```python
 judge(raw, ml) -> {
-    "verdict": str,    # 'GOOD' | 'FAULTY' | 'OUT_OF_RANGE'   ← what the tester shows
+    "verdict": str,    # 'GOOD' | 'FAULTY' | 'OUT_OF_RANGE' | 'REVIEW'   ← what the tester shows
     "range":   str,    # 'ok' | 'open' | 'short' | 'nonlinear' | 'below' | 'above'
     "reason":  str,    # one line for the user, e.g. which Rr or frequency to use instead
     "z_ohm":   float,  # |Z| from the lock-in at the drive frequency
@@ -92,6 +92,10 @@ judge(raw, ml) -> {
 `ml` is the model's opinion; `verdict` is the tester's answer. In order: SNR < 8 → FAULTY
 (open); strong harmonics (a diode, LED or Zener) → the model's verdict; |Z| < max(5 Ω, 1 % of Rr)
 → FAULTY (short); |Z|/Rr outside 0.25–4 → OUT_OF_RANGE; otherwise the model's verdict.
+Wherever the model's verdict would be the answer, a p_faulty inside `verify.REVIEW_BAND`
+(0.3–0.7) gives REVIEW instead, with `range` still 'ok' or 'nonlinear' and the model's lean in
+`reason`. p_faulty is `confidence` when the model says FAULTY, else 1 − `confidence`
+(`verify.p_faulty`).
 
 ## 5. Saved model files (models/)
 

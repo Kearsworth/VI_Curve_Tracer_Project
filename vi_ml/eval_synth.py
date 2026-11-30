@@ -20,6 +20,7 @@ import calibrate  # noqa: E402
 import features  # noqa: E402
 import synth  # noqa: E402
 import train  # noqa: E402
+import verify  # noqa: E402
 from sklearn.metrics import confusion_matrix, matthews_corrcoef, roc_auc_score  # noqa: E402
 
 
@@ -37,6 +38,10 @@ def main(argv=None):
     faulty = np.array([r["health"] == "faulty" for r in data])
     fault = np.array([r["fault"] or "" for r in data])
     pred = health_rf.predict(X) == 1
+    p = health_rf.predict_proba(X)[:, 1]
+    lo, hi = verify.REVIEW_BAND
+    review = (p >= lo) & (p < hi)               # autorange.judge answers REVIEW for these
+    wrong = pred != faulty
 
     print(f"{len(X)} synthetic samples, seed {args.seed} (train.py trains on seed 0)")
     print(f"  health accuracy        {(pred == faulty).mean():.3f}   MCC {matthews_corrcoef(faulty, pred):.3f}")
@@ -44,13 +49,15 @@ def main(argv=None):
     print(f"  type accuracy (good)   {(type_rf.predict(X[~faulty]) == comp[~faulty]).mean():.3f}")
     print(f"  anomaly ROC-AUC        {roc_auc_score(faulty, -anomaly_if.decision_function(X)):.3f}")
     print(f"  confusion [truth good, faulty] x [said GOOD, FAULTY]: {confusion_matrix(faulty, pred).tolist()}")
-    print("\n  recall per component / fault")
+    print(f"  review band {lo}-{hi}    {review.mean():.3f} of parts (good parts {review[~faulty].mean():.3f}), "
+          f"holding {(wrong & review).sum()}/{wrong.sum()} errors; accuracy on the rest {(~wrong[~review]).mean():.3f}")
+    print("\n  recall per component / fault   (review = share sent to REVIEW)")
     for c in synth.COMPONENTS:
         m = (comp == c) & ~faulty
-        print(f"    {c:4s} {'good -> GOOD':14s} {(~pred[m]).mean():.3f}  (n={m.sum()})")
+        print(f"    {c:4s} {'good -> GOOD':14s} {(~pred[m]).mean():.3f}  review {review[m].mean():.3f}  (n={m.sum()})")
         for f in synth.FAULTS[c]:
             m = (comp == c) & (fault == f)
-            print(f"    {c:4s} {f:14s} {pred[m].mean():.3f}  (n={m.sum()})")
+            print(f"    {c:4s} {f:14s} {pred[m].mean():.3f}  review {review[m].mean():.3f}  (n={m.sum()})")
 
 
 if __name__ == "__main__":

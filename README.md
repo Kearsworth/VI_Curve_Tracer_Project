@@ -42,7 +42,7 @@ flowchart LR
   NA --> FC["ch C follower + divider"] --> ADC
   NB --> FD["ch D follower + divider"] --> ADC
   ADC -- "USB serial (CSV bursts)" --> PC["PC: reader → calibrate → features → Random Forest<br/>+ range check (autorange.judge)"]
-  PC --> OUT{{"GOOD / FAULTY / OUT_OF_RANGE<br/>+ value, type, anomaly"}}
+  PC --> OUT{{"GOOD / FAULTY / OUT_OF_RANGE / REVIEW<br/>+ value, type, anomaly"}}
 ```
 
 - **Both ends of the DUT are measured.** The ADC reads node A and node B, so
@@ -58,6 +58,9 @@ flowchart LR
 - **It says when it can't judge.** If |Z|/Rr falls outside what the model was trained on (0.25–4),
   the tester answers **OUT_OF_RANGE** with the measured value, instead of guessing FAULTY.
   Example: a good 10 Ω or 1 MΩ resistor.
+- **It says when it isn't sure.** If the model's probability of FAULTY is between 0.3 and 0.7,
+  the tester answers **REVIEW** (check this part by hand). On unseen synthetic data that sends
+  1.9 % of parts to review and catches 35 % of the model's mistakes.
 - **The model:** 360 points indexed by drive phase, then 14 interpretable features, then a
   Random Forest (health, type) and an Isolation Forest (anomaly). The reasons are in
   [`docs/DESIGN.md`](docs/DESIGN.md).
@@ -100,7 +103,7 @@ reasoning are in [`docs/BOM.md`](docs/BOM.md).
 | **Real captures** (`hardware/captures/`) | 52/52 verdicts correct (33 good, 19 faulty). Good: 24 kit resistors 100 Ω – 300 kΩ plus 988 Ω and 2k‖2k (28 captures), 0.1 µF ceramic, 1N4148, LED. Faulty: open, short, reversed diode, reversed LED, leaky C, high-ESR C, degraded diode and LED, built at several severities |
 | **Measuring known parts** | 24 resistors of a 1 % kit, 100 Ω – 300 kΩ, auto-ranged: within ±1.5 % of a multimeter. 0.1 µF ceramic → 97–101 nF |
 | **Outside the range** | Good 10 Ω, 47 Ω, 470 kΩ and 1 MΩ resistors → OUT_OF_RANGE with the measured value. Open and short → FAULTY |
-| **Synthetic set the model never saw** (any value, measured board noise: `python3 vi_ml/eval_synth.py`) | health 98.4 % (good parts called GOOD 99.1 %), type 100 % on good parts, anomaly ROC-AUC 0.83 |
+| **Synthetic set the model never saw** (any value, measured board noise: `python3 vi_ml/eval_synth.py`) | health 98.4 % (good parts called GOOD 99.1 %), type 100 % on good parts, anomaly ROC-AUC 0.83. REVIEW band 0.3–0.7: 1.9 % of parts, 99.0 % right on the rest |
 
 Still open:
 - Soft faults are the weakest classes on synthetic data: Zener leak 89 %, high-ESR C 90 %,

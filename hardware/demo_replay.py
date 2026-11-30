@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "vi_ml"))
 import autorange  # noqa: E402
 import calibrate  # noqa: E402
 import eval_real  # noqa: E402
+import verify  # noqa: E402
 
 PLAYLIST = [   # presentation order: good parts, then faults, then parts the board can't judge
     "2026-11-27_mf1k_R1k.txt", "2026-11-27_mf1k_R100k.txt", "2026-11-27_mf1k_C100n_auto.txt",
@@ -37,8 +38,8 @@ PLAYLIST = [   # presentation order: good parts, then faults, then parts the boa
 TH = {"good": "ดี", "faulty": "เสีย", "boundary": "ก้ำกึ่ง (ระหว่างดีกับเสีย)"}
 FAULT_TH = {"open": "วงจรเปิด", "short": "ช็อต", "reversed": "กลับขั้ว", "leak": "รั่ว", "esr": "ESR สูง",
             "degraded": "เสื่อม", "": ""}
-COLOURS = {"GOOD": "#1D6A43", "FAULTY": "#B4441B", "OUT_OF_RANGE": "#8A5A00"}
-VERDICT_TH = {"GOOD": "ดี", "FAULTY": "เสีย", "OUT_OF_RANGE": "นอกช่วงที่ตัดสินได้"}
+COLOURS = {"GOOD": "#1D6A43", "FAULTY": "#B4441B", "OUT_OF_RANGE": "#8A5A00", "REVIEW": "#5B3F99"}
+VERDICT_TH = {"GOOD": "ดี", "FAULTY": "เสีย", "OUT_OF_RANGE": "นอกช่วงที่ตัดสินได้", "REVIEW": "ไม่แน่ใจ ให้คนตรวจซ้ำ"}
 
 
 def pick_font():
@@ -53,6 +54,9 @@ def pick_font():
 def why(ans):
     """One Thai line for the judge's reason."""
     rng = ans["range"]
+    if ans["verdict"] == "REVIEW":
+        lo, hi = verify.REVIEW_BAND
+        return f"p_faulty {verify.p_faulty(ans['ml']):.2f} อยู่ในช่วง {lo}–{hi} (เอียงไปทาง {ans['ml']['verdict']})"
     if rng == "open":
         return "ไม่มีกระแสที่วัดได้ = วงจรเปิด"
     if rng == "short":
@@ -66,7 +70,6 @@ def why(ans):
 
 
 def analyse(row):
-    import verify
     raw = eval_real.raw_for(row, 16)
     ml = verify.verify(raw)
     ans = autorange.judge(raw, ml)
@@ -120,7 +123,7 @@ def draw(fig, row, k, n):
     ref = row["reference"].replace(" ohm", " Ω")
     if len(ref) > 70:
         ref = ref.split(" (")[0]
-    p_faulty = ml["confidence"] if ml["verdict"] == "FAULTY" else 1 - ml["confidence"]
+    p_faulty = verify.p_faulty(ml)
     lines = [   # text, size, colour, gap to the next line
         (f"ชิ้นที่ {k + 1} / {n}", 11, "#5F6B7D", 0.11),
         (f"ของจริงคือ: {truth}", 13, "#14213D", 0.11 if ref else 0.13),

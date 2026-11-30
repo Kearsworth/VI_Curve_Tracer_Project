@@ -132,6 +132,31 @@ strong harmonics (diode, LED, Zener) skips the short and range checks and gets t
 verdict. All 52
 scored real captures stay with the model (`tests/test_autorange.py`).
 
+## Why the tester can answer REVIEW (added 2026-11-30)
+
+OUT_OF_RANGE is about the measurement: the part is fine to judge, just not at this Rr or
+frequency, and re-measuring fixes it. REVIEW is about the part: the measurement is in range,
+the model looked, and its p_faulty landed in 0.3–0.7, so the shape sits between good and faulty
+(a mild soft fault, or a good part near a fault boundary). Another Rr won't help; a person
+checks it, e.g. against a known-good part. `autorange.judge` applies the range rules first
+(open, short, OUT_OF_RANGE), then the band, only where the model's verdict would be the answer.
+
+The band was picked on `vi_ml/eval_synth.py`'s 7,200 unseen samples (113 errors):
+
+| band | parts sent to REVIEW | good parts sent | errors inside | accuracy on the rest |
+|---|---|---|---|---|
+| 0.4–0.6 | 0.8 % | 0.8 % | 20 (18 %) | 98.7 % |
+| **0.3–0.7** | **1.9 %** | **1.8 %** | **39 (35 %)** | **99.0 %** |
+| 0.2–0.8 | 3.5 % | 3.6 % | 56 (50 %) | 99.2 % |
+
+0.3–0.7 roughly halves the cost of 0.2–0.8 for most of its gain, and leaves all 52 real
+captures alone (their p_faulty is below 0.3 or above 0.9). Two-thirds of the errors are
+confident, so no sensible band reaches them: 22 of 23 missed high-ESR C have p_faulty < 0.2
+(none reaches 0.3), as do 9 of 10 missed high-DCR L and half the missed shorted turns. Those
+need features (ESR tilt, knee sharpness), not a band. The Isolation Forest flag was tried as a second trigger and dropped:
+on parts the model calls GOOD it caught 6 of 91 missed faults (only degraded and reversed
+diodes) and flagged 1.8 % of good parts.
+
 ## Why synthetic data
 
 No public dataset of V-I signatures exists, and real faulty parts are hard to collect in

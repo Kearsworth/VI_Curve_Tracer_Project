@@ -71,19 +71,21 @@ def main(argv=None):
     import verify
 
     rows = [r for r in load_labels() if r["health"] in ("good", "faulty")]
-    wrong = 0
+    wrong = review = 0
     print(f"{'capture':34s} {'truth':19s} {'verdict':7s} {'p_faulty':>8s} {'type':5s} {'value (lock-in)':>22s}")
     for r in rows:
         raw = raw_for(r, args.cycles)
         out = verify.verify(raw)
         expect = "GOOD" if r["health"] == "good" else "FAULTY"
-        p_faulty = out["confidence"] if out["verdict"] == "FAULTY" else 1 - out["confidence"]
         ok = out["verdict"] == expect
         wrong += not ok
+        flag = verify.in_review_band(out)   # the tester would answer REVIEW (autorange.judge)
+        review += flag
         truth = f"{r['component']} {r['health']}" + (f" ({r['fault']})" if r["fault"] else "")
-        print(f"{r['file']:34s} {truth:19s} {out['verdict']:7s} {p_faulty:8.2f} {out['type']:5s} "
-              f"{value_text(r, raw):>22s}  {'ok' if ok else 'WRONG'}")
-    print(f"\n{len(rows) - wrong}/{len(rows)} verdicts correct")
+        print(f"{r['file']:34s} {truth:19s} {out['verdict']:7s} {verify.p_faulty(out):8.2f} {out['type']:5s} "
+              f"{value_text(r, raw):>22s}  {'ok' if ok else 'WRONG'}{'  (review band)' if flag else ''}")
+    lo, hi = verify.REVIEW_BAND
+    print(f"\n{len(rows) - wrong}/{len(rows)} verdicts correct; {review} in the review band (p_faulty {lo}-{hi})")
     return 1 if wrong else 0
 
 

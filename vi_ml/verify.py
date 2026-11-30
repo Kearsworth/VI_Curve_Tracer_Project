@@ -22,6 +22,15 @@ import features
 
 MODEL_DIR = os.path.join(os.path.dirname(__file__), 'models')
 
+# p_faulty in [lo, hi): the model is close to guessing, so autorange.judge answers REVIEW
+# (check this part by hand) instead of its verdict. Chosen 2026-11-30 on eval_synth.py's 7,200
+# unseen samples: 1.9 % of parts land here and hold 35 % of the model's errors (accuracy on
+# the rest 98.4 -> 99.0 %); none of the 52 real captures does (all < 0.3 or > 0.9).
+# 0.4-0.6 holds only 18 % of the errors; 0.2-0.8 holds 50 % but sends 3.6 % of good parts.
+# Errors the model makes confidently (22 of 23 missed high-ESR C have p_faulty < 0.2, none
+# reaches 0.3) stay outside any sensible band: those need better features, not a band.
+REVIEW_BAND = (0.3, 0.7)
+
 _CACHE = {}
 
 
@@ -51,6 +60,16 @@ def verify(raw):
         anomaly=a_flag,
         anomaly_score=a_score,
     )
+
+
+def p_faulty(result):
+    """The model's probability that the part is faulty, from a verify() result."""
+    return result['confidence'] if result['verdict'] == 'FAULTY' else 1 - result['confidence']
+
+
+def in_review_band(result):
+    lo, hi = REVIEW_BAND
+    return lo <= p_faulty(result) < hi
 
 
 if __name__ == '__main__':
