@@ -5,6 +5,7 @@ import pytest
 
 import autorange
 import synth
+import verify
 
 W1K = 2 * np.pi * 1000.0
 
@@ -64,13 +65,13 @@ def test_harmonics_separate_diodes_from_linear_parts():
 
 
 # ---- judge(): the model's verdict only where it applies (real captures, 2026-11-27) ----------
-ML = {"verdict": "ML"}          # stand-in: judge passes the model's verdict through unchanged
+ML = {"verdict": "ML", "confidence": 1.0}   # stand-in, sure of itself: judge passes "ML" through
 
 
-def _judge(name):
+def _judge(name, ml=ML):
     import eval_real
     row = next(r for r in eval_real.load_labels() if r["file"] == name)
-    return autorange.judge(eval_real.raw_for(row), ML)
+    return autorange.judge(eval_real.raw_for(row), ml)
 
 
 @pytest.mark.parametrize("name, verdict, rng", [
@@ -103,3 +104,40 @@ def test_judge_keeps_every_scored_real_capture_with_the_model():
             assert out["verdict"] in ("ML", "FAULTY"), (row["file"], out["reason"])
             if out["verdict"] == "FAULTY":
                 assert row["health"] == "faulty", (row["file"], out["reason"])
+
+
+# ---- REVIEW: the model's verdict only where it is sure (verify.REVIEW_BAND) ----------------
+def _ml(p_faulty):
+    """A verify() result with this p_faulty."""
+    if p_faulty >= 0.5:
+        return {"verdict": "FAULTY", "confidence": p_faulty}
+    return {"verdict": "GOOD", "confidence": 1 - p_faulty}
+
+
+@pytest.mark.parametrize("name, rng", [
+    ("2026-11-27_mf1k_R3.3k.txt", "ok"),
+    ("2026-11-27_1k_C100n.txt", "ok"),
+    ("2026-11-27_mf1k_LED_fwd_ref.txt", "nonlinear"),
+])
+@pytest.mark.parametrize("p, verdict", [
+    (0.05, "GOOD"), (0.29, "GOOD"), (0.30, "REVIEW"), (0.50, "REVIEW"), (0.69, "REVIEW"),
+    (0.70, "FAULTY"), (0.95, "FAULTY"),
+])
+def test_unsure_model_gives_review_where_its_verdict_applies(name, rng, p, verdict):
+    assert verify.REVIEW_BAND == (0.3, 0.7)     # the band these cases are written for
+    out = _judge(name, _ml(p))
+    assert (out["verdict"], out["range"]) == (verdict, rng), out["reason"]
+    if verdict == "REVIEW":
+        assert f"leans {_ml(p)['verdict']}" in out["reason"]
+
+
+@pytest.mark.parametrize("name, verdict, rng", [
+    ("2026-11-27_mf1k_R10.txt", "OUT_OF_RANGE", "below"),   # the measurement is the problem: fix Rr
+    ("2026-11-27_mf1k_R1M.txt", "OUT_OF_RANGE", "above"),
+    ("2026-11-27_1k_open.txt", "FAULTY", "open"),           # open / short come from the lock-in
+    ("2026-11-27_mf1k_short.txt", "FAULTY", "short"),
+])
+def test_range_rules_come_before_review(name, verdict, rng):
+    out = _judge(name, _ml(0.5))
+    assert (out["verdict"], out["range"]) == (verdict, rng), out["reason"]
+

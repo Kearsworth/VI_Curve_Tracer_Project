@@ -37,6 +37,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "vi_ml"))
 import reader  # noqa: E402
 import synth   # noqa: E402
+import verify  # noqa: E402  (REVIEW_BAND only; the models load on the first verify() call)
 
 TOOLS = os.path.join(ROOT, "tools")
 SETTINGS = os.path.join(TOOLS, "board_settings.json")
@@ -86,7 +87,7 @@ def judge(raw, ml):
     """
     The tester's final answer for one capture: the model's verdict where it applies, otherwise
     an answer from the lock-in value. `ml` is verify.verify(raw). Returns a dict with:
-      verdict  GOOD / FAULTY / OUT_OF_RANGE
+      verdict  GOOD / FAULTY / OUT_OF_RANGE / REVIEW
       range    ok / open / short / below / above / nonlinear
       reason   one line for a person
       z_ohm, ratio (|Z|/Rr), snr
@@ -97,15 +98,28 @@ def judge(raw, ml):
     - |Z|/Rr outside RATIO_LO..RATIO_HI: OUT_OF_RANGE with the value. The model can't judge
       that shape at this Rr / frequency.
     - otherwise: the model's verdict
+    Wherever the model's verdict would be the answer, a p_faulty inside verify.REVIEW_BAND
+    gives REVIEW instead. OUT_OF_RANGE is about the measurement (another Rr or frequency
+    would fix it); REVIEW is about the part (its shape sits between good and faulty, so a
+    person checks it, e.g. against a known-good part).
     """
     rr = float(raw["Rr"])
     z = lockin_z(raw)
     ratio, snr = abs(z) / rr, current_snr(raw)
     base = {"z_ohm": float(abs(z)), "ratio": float(ratio), "snr": snr, "ml": ml}
+
+    def model(rng, reason):
+        if verify.in_review_band(ml):
+            lo, hi = verify.REVIEW_BAND
+            return {**base, "verdict": "REVIEW", "range": rng,
+                    "reason": f"model unsure (p_faulty {verify.p_faulty(ml):.2f}, review band {lo}-{hi}, "
+                              f"leans {ml['verdict']}): check this part by hand"}
+        return {**base, "verdict": ml["verdict"], "range": rng, "reason": reason}
+
     if snr < MIN_SNR:
         return {**base, "verdict": "FAULTY", "range": "open", "reason": "no measurable current: open"}
     if current_thd(raw) > NONLINEAR_THD:
-        return {**base, "verdict": ml["verdict"], "range": "nonlinear", "reason": "nonlinear part: model verdict"}
+        return model("nonlinear", "nonlinear part: model verdict")
     if abs(z) < max(SHORT_OHM, SHORT_OF_RR * rr):
         return {**base, "verdict": "FAULTY", "range": "short", "reason": f"|Z| {abs(z):.1f} ohm: short"}
     if ratio < RATIO_LO or ratio > RATIO_HI:
@@ -123,7 +137,7 @@ def judge(raw, ml):
         return {**base, "verdict": "OUT_OF_RANGE", "range": side,
                 "reason": f"|Z| {fmt_ohm(abs(z))} is {side} what Rr {fmt_ohm(rr)} can judge "
                           f"(|Z|/Rr {ratio:.2f}, judged {RATIO_LO}-{RATIO_HI}); needs {hint}"}
-    return {**base, "verdict": ml["verdict"], "range": "ok", "reason": "in range: model verdict"}
+    return model("ok", "in range: model verdict")
 
 
 def fmt_ohm(r):

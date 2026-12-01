@@ -203,8 +203,15 @@ Ordered roughly by priority. Check items off as they land.
 - [ ] Add features targeting soft faults: reverse-leakage slope, ESR tilt / loss tangent,
       diode knee sharpness. *Partly done 2026-11-27:* `off_slope` (reverse leakage) and
       `on_res` (forward series R) in `features.py`; ESR tilt and knee sharpness still open.
-- [ ] Add a confidence "review band" (e.g. predict_proba in 0.4–0.6 ⇒ flag for human
-      review) to catch the low-confidence misses.
+- [x] Add a confidence "review band" (e.g. predict_proba in 0.4–0.6 ⇒ flag for human
+      review) to catch the low-confidence misses. **Done 2026-11-30:** `autorange.judge`
+      answers REVIEW when p_faulty is in `verify.REVIEW_BAND` = 0.3–0.7, after the range rules
+      (open, short, OUT_OF_RANGE). On `vi_ml/eval_synth.py`'s unseen set it sends 1.9 % of parts
+      (1.8 % of good ones) to REVIEW and holds 39 of the 113 errors; accuracy on the rest
+      98.4 → 99.0 %. Zener leak gets the most (21 % of them go to REVIEW). 0.4–0.6 held only 18 %
+      of the errors. Real captures: none in the band, still 52/52. The other two-thirds of the
+      errors are confident (missed high-ESR C all below 0.3), so the feature item above still
+      matters. Comparison and reasoning: `docs/DESIGN.md` "Why the tester can answer REVIEW".
 - [ ] Consider a reference-comparison (RMS-distance) path to catch parametric value drift
       that the shape-only classifier can't.
 - [ ] (Later) Electrolytic / polarized capacitors: a ±5 V AC drive reverse-biases them, so

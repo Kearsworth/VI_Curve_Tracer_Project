@@ -185,9 +185,9 @@ didn't change.
    verdict: GOOD / FAULTY  (+ confidence, detected component type, anomaly flag)
         │
         │  hardware/autorange.judge: open/short and the |Z|/Rr range check
-        │                            from the lock-in value
+        │                            from the lock-in value; REVIEW if the model is unsure
         ▼
-   final answer: GOOD / FAULTY / OUT_OF_RANGE  (+ measured value)
+   final answer: GOOD / FAULTY / OUT_OF_RANGE / REVIEW  (+ measured value)
 ```
 
 The **golden rule** (CLAUDE.md #3): `calibrate.py` and `features.py` must
