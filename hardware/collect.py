@@ -47,7 +47,7 @@ CAPTURES = os.path.join(ROOT, "hardware", "captures")
 ZERO = os.path.join(ROOT, "tools", "zero_capture.txt")
 FIRMWARE = "case1_frontend_mf (+ GPIO32 reference)"
 # Rr positions: nominal -> value measured on the board (schematic / CASE1_WIRING)
-RR_ACTUAL = {220.0: 221.4, 1000.0: 1022.0, 10000.0: 10290.0, 100000.0: 101300.0}
+RR_ACTUAL = {220.0: 217.6, 1000.0: 1022.0, 10000.0: 10290.0, 100000.0: 101300.0}
 KIT = [10, 22, 47, 100, 150, 200, 220, 270, 330, 470, 510, 680, 1e3, 2e3, 2.2e3, 3.3e3, 4.7e3, 5.1e3,
        6.8e3, 10e3, 20e3, 47e3, 51e3, 68e3, 100e3, 220e3, 300e3, 470e3, 680e3, 1e6]   # 1 % kit, 30 values
 XC_100N_1K = 1 / (2 * np.pi * 1000 * 100e-9)     # 1592 ohm
