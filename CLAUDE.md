@@ -39,9 +39,8 @@ form; Phase B (real data) is under way.**
   diode, LED; open, short, reversed, graded soft faults). Lock-in values are within ±1.5 % of a
   multimeter.
 - **Open:** values still read up to 0.7 % off at 333–1000 Hz (was up to 1.5 % with 100 pF C5/C6;
-  rest unexplained, `docs/CASE1_WIRING.md` ADC step 4); `auto` started at too small an Rr can call
-  a good high-value resistor nonlinear (noise in the harmonics check); drift correction checked over
-  2 minutes only; no real L, Zener or electrolytic yet; soft faults are the weak classes (§7).
+  rest unexplained, `docs/CASE1_WIRING.md` ADC step 4); drift correction checked over 2 minutes
+  only; no real L, Zener or electrolytic yet; soft faults are the weak classes (§7).
 
 ## 3. Architecture & data flow
 
@@ -191,12 +190,10 @@ why and ask first. (Full reasoning in `docs/DESIGN.md`.)
 
 1. More real data (Phase B): inductors and Zeners; an electrolytic needs a DC bias or a low
    drive first.
-2. Auto-range: don't trust the harmonics (nonlinear) check while the current is in the noise —
-   a 100k resistor started at Rr 1k was called nonlinear (2026-12-01, ADC step 4).
-3. A long run of the GPIO32 drift correction (tens of minutes, a power cycle).
-4. Soft faults (Phase C): ESR tilt and knee features (the review band can't reach the
+2. A long run of the GPIO32 drift correction (tens of minutes, a power cycle).
+3. Soft faults (Phase C): ESR tilt and knee features (the review band can't reach the
    confident misses, e.g. high-ESR C).
-5. UI (not designed yet — will plan later).
+4. UI (not designed yet — will plan later).
 
 ## 10. Pointers
 

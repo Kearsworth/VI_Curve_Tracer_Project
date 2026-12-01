@@ -12,8 +12,8 @@ rule synth trains on: synth.auto_range over synth.TEST_FREQS_HZ x synth.RR_OPTIO
 
 Needs firmware case1_frontend_mf (selectable frequency). Steps:
   1. reset the board, take one 1 kHz burst with the Rr connected now
-  2. lock-in Z at 1 kHz. A nonlinear part (diode/LED/Zener: strong harmonics) stays at 1 kHz
-     with Rr 1k, where synth trains semiconductors
+  2. lock-in Z at 1 kHz. A nonlinear part (diode/LED/Zener: strong harmonics, well above the
+     noise's) stays at 1 kHz with Rr 1k, where synth trains semiconductors
   3. a linear part: model Z(f) from that one value (R, or R + C / R + L in series) and pick
      (f, Rr)
   4. if that needs another Rr: asks you to move the Rr selector jumper, then waits for Enter
@@ -46,6 +46,11 @@ LAST = os.path.join(TOOLS, "last_capture.txt")
 LOG = os.path.join(TOOLS, "board.log")
 DEFAULT_RR_VALUES = (217.6, 1022.0, 10290.0, 101300.0)   # measured on the board, same order as RR_OPTIONS
 NONLINEAR_THD = 0.15        # harmonics / fundamental of the current: diode ~0.5, R/C/L < 0.05
+# ...and the harmonics must stand this far above what the noise alone gives (noise_thd). Noise
+# alone reads 1.4-1.9x noise_thd (no-DUT captures with a small sine added); real diodes/LEDs
+# 41-118x, synth D/LED/Zener 22x and up. 2026-12-01: a good 100 kohm at Rr 1k (|Z|/Rr ~95) read
+# harmonics 0.21-0.24 from noise, was called nonlinear and auto-range never moved Rr.
+NOISE_THD_FACTOR = 3.0
 SHORT_RATIO = 0.1           # |Z| / Rr below this at the smallest Rr: short, or a C too big for 1 kHz
 HEADER = "index,t_us,phase_rad,adc_v_counts,adc_i_counts"
 
@@ -74,6 +79,23 @@ def current_thd(raw):
     return float(np.sqrt(np.sum(h[2:6] ** 2)) / (h[1] + 1e-12))
 
 
+def noise_thd(raw):
+    """The current_thd that noise alone would give: noise per harmonic bin (lock-in on the
+    samples left after the fundamental and harmonics 2-5 are fitted out), four bins, over the
+    fundamental."""
+    i, ph = raw["i"], raw["phase"]
+    X = np.column_stack([np.ones_like(ph)] + [g(k * ph) for k in range(1, 6) for g in (np.cos, np.sin)])
+    coef, *_ = np.linalg.lstsq(X, i, rcond=None)
+    per_bin = np.std(i - X @ coef) * np.sqrt(2 / len(i))
+    return float(2 * per_bin / (np.hypot(coef[1], coef[2]) + 1e-30))
+
+
+def is_nonlinear(raw):
+    """Diode / LED / Zener: strong harmonics in the current, well above the noise's."""
+    thd = current_thd(raw)
+    return thd > NONLINEAR_THD and thd > NOISE_THD_FACTOR * noise_thd(raw)
+
+
 def current_snr(raw):
     """Drive-frequency current amplitude over its noise (lock-in): ~1.5 for an open socket,
     90+ for a 1 Mohm resistor at Rr 101k, hundreds for parts in range (2026-11-27)."""
@@ -92,7 +114,7 @@ def judge(raw, ml):
       reason   one line for a person
       z_ohm, ratio (|Z|/Rr), snr
     - no current above the noise: open (FAULTY)
-    - nonlinear part (diode, LED, Zener): the model's verdict. They are measured at the
+    - nonlinear part (diode, LED, Zener; is_nonlinear): the model's verdict. They are measured at the
       training condition, so there's no range question.
     - |Z| under max(5 ohm, 1 % of Rr): short (FAULTY)
     - |Z|/Rr outside RATIO_LO..RATIO_HI: OUT_OF_RANGE with the value. The model can't judge
@@ -118,7 +140,7 @@ def judge(raw, ml):
 
     if snr < MIN_SNR:
         return {**base, "verdict": "FAULTY", "range": "open", "reason": "no measurable current: open"}
-    if current_thd(raw) > NONLINEAR_THD:
+    if is_nonlinear(raw):
         return model("nonlinear", "nonlinear part: model verdict")
     if abs(z) < max(SHORT_OHM, SHORT_OF_RR * rr):
         return {**base, "verdict": "FAULTY", "range": "short", "reason": f"|Z| {abs(z):.1f} ohm: short"}
@@ -260,8 +282,9 @@ def main(argv=None):
         print(f"[1] 1 kHz with Rr {rr_now:g} ohm")
         lines = capture(ser, 1000.0)
         cap, raw, z, thd = analyse(lines, rr_now, zero)
-        nonlinear = thd > NONLINEAR_THD
-        print(f"    |Z| {abs(z):.4g} ohm, angle {np.degrees(np.angle(z)):+.1f} deg, harmonics {thd:.2f}"
+        nonlinear = is_nonlinear(raw)
+        noisy = "" if nonlinear or thd <= NONLINEAR_THD else f" (noise alone gives ~{noise_thd(raw):.2f}: not a diode)"
+        print(f"    |Z| {abs(z):.4g} ohm, angle {np.degrees(np.angle(z)):+.1f} deg, harmonics {thd:.2f}{noisy}"
               f" -> {'nonlinear (diode/LED/Zener)' if nonlinear else describe(z, 1000.0, rr_now)}")
 
         def need_rr(nominal):

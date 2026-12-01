@@ -108,8 +108,9 @@ Ordered roughly by priority. Check items off as they land.
       (100 Ω, 1k, 10k, 100k, 0.1 µF): all GOOD within ±1.5 %.
       **Bug found 2026-12-01:** `auto` started at Rr 1k with a 100 kΩ resistor saw harmonics
       0.21–0.24 (the current is in the noise at |Z|/Rr ≈ 95), called it nonlinear, kept Rr 1k and
-      answered FAULTY (nonlinear). Fix: trust the harmonics check only when the current is well
-      above the noise, otherwise move Rr first (touches `autorange.judge` and the plan step).
+      answered FAULTY (nonlinear). Fixed the same day: `autorange.is_nonlinear` also needs the
+      harmonics at 3× what the noise alone gives (noise reads 1.4–1.9×, real diodes/LEDs 41×+),
+      used by both the plan step and `judge` (tests in `tests/test_autorange.py`).
       Then 1 nF (Rr 100k, needs a jumper move) and a big electrolytic (needs low amplitude —
       not supported yet).
 - [x] **Offset drift → automatic zero (found and built 2026-11-27):** node offsets moved by up to
