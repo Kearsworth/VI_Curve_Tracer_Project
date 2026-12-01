@@ -7,7 +7,7 @@ can't do that for every capacitor (0.1 uF wants 1 kHz with Rr 1k, 1000 uF wants 
 rule synth trains on: synth.auto_range over synth.TEST_FREQS_HZ x synth.RR_OPTIONS.
 
   python3 hardware/autorange.py                  # Rr connected now: tools/board_settings.json
-  python3 hardware/autorange.py --rr 1022 --rr-values 221.4,1022,10290,101300
+  python3 hardware/autorange.py --rr 1022 --rr-values 217.6,1022,10290,101300
   python3 hardware/autorange.py --rr 1022 --zero hardware/captures/2026-11-27_mf1k_zero_ref_noDUT.txt
 
 Needs firmware case1_frontend_mf (selectable frequency). Steps:
@@ -44,7 +44,7 @@ SETTINGS = os.path.join(TOOLS, "board_settings.json")
 ZERO = os.path.join(TOOLS, "zero_capture.txt")
 LAST = os.path.join(TOOLS, "last_capture.txt")
 LOG = os.path.join(TOOLS, "board.log")
-DEFAULT_RR_VALUES = (221.4, 1022.0, 10290.0, 101300.0)   # measured on the board, same order as RR_OPTIONS
+DEFAULT_RR_VALUES = (217.6, 1022.0, 10290.0, 101300.0)   # measured on the board, same order as RR_OPTIONS
 NONLINEAR_THD = 0.15        # harmonics / fundamental of the current: diode ~0.5, R/C/L < 0.05
 SHORT_RATIO = 0.1           # |Z| / Rr below this at the smallest Rr: short, or a C too big for 1 kHz
 HEADER = "index,t_us,phase_rad,adc_v_counts,adc_i_counts"

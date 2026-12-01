@@ -17,7 +17,7 @@ The junction of the DUT and the sense resistor. The DUT voltage is V_A − V_B a
 _Avoid_: output, middle node, DUT node (an older plan put the DUT between this point and ground)
 
 **Sense resistor (Rr)**:
-The resistor from node B to ground that turns current into a voltage. Case 1 picks 220 Ω / 1k / 10k / 100k with a jumper; in circuit they measure 221.4 / 1022 / 10290 / 101300 Ω, and those are the values to pass as `Rr`.
+The resistor from node B to ground that turns current into a voltage. Case 1 picks 220 Ω / 1k / 10k / 100k with a jumper; in circuit they measure 217.6 / 1022 / 10290 / 101300 Ω, and those are the values to pass as `Rr`.
 _Avoid_: shunt, range resistor
 
 **Drive stage**:

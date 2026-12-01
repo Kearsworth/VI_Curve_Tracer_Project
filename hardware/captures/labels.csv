@@ -65,3 +65,4 @@ file,drive_hz,firmware,frontend,rr_ohm,zero_cal,component,health,fault,reference
 2026-11-27_mf1k_R47.txt,1000,case1_frontend_mf (+ GPIO32 reference),case1,221.4,2026-11-27_mf1k_zero_ref_noDUT.txt,R,boundary,,"47 ohm 1 % (kit), outside synth's 100-300000 ohm","collect.py, Rr 221.4 ohm; reads 48.5 ohm"
 2026-11-27_mf1k_R470k.txt,1000,case1_frontend_mf (+ GPIO32 reference),case1,101300,2026-11-27_mf1k_zero_ref_noDUT.txt,R,boundary,,"470k ohm 1 % (kit), outside synth's 100-300000 ohm","collect.py, Rr 101300 ohm; reads 475115.6 ohm"
 2026-11-27_mf1k_R1M.txt,1000,case1_frontend_mf (+ GPIO32 reference),case1,101300,2026-11-27_mf1k_zero_ref_noDUT.txt,R,boundary,,"1M ohm 1 % (kit), outside synth's 100-300000 ohm","collect.py, Rr 101300 ohm; reads 994770.4 ohm"
+2026-12-01_mf1k_zero_ref_noDUT_1nF.txt,1000,case1_frontend_mf (+ GPIO32 reference),case1,1022,,-,zero,,,"no DUT; first zero-cal after C5/C6 100 pF -> 1 nF (offsets A 22.6, B 24.5 counts; ref 1910.44)"
