@@ -82,8 +82,10 @@ Ordered roughly by priority. Check items off as they land.
 - [x] **Case 1 breadboard build** — built and brought up 2026-11-26/27 (`docs/CASE1_WIRING.md`,
       wired by node names, not the generated hole layout). Firmware: `case1_frontend` (50 Hz,
       fallback), `case1_frontend_1k` (1 kHz DMA), `case1_frontend_mf` (1 kHz … 1 Hz by serial
-      command, 2026-11-27). Rr 220 Ω / 1k / 10k / 100k by jumper. Still to do: swap C5/C6 to 1 nF
-      when it arrives, redo zero-cal, re-measure noise.
+      command, 2026-11-27). Rr 220 Ω / 1k / 10k / 100k by jumper. C5/C6 swapped to 1 nF on
+      2026-12-01, new zero-cal; noise unchanged (most of it is below the 18 kHz corner), value error
+      at 91–1000 Hz down to ≤ 0.7 % (`docs/CASE1_WIRING.md` ADC step 4). Rr 220 position is
+      217.6 Ω by meter (the 221.4 fit belonged to the 100 pF era).
 - [ ] **Auto-range on the real board** — `hardware/autorange.py` (also `auto` in the board page)
       measures at 1 kHz, picks frequency + Rr with `synth.auto_range` (the rule synth trains
       with), asks for the Rr jumper move, checks 1 Hz before calling something a short.
@@ -99,6 +101,16 @@ Ordered roughly by priority. Check items off as they land.
       the C5/C6 swap. A simulation of the firmware's whole timing chain (`hardware/sim/sim_r_error.py`,
       2026-11-28) gives ~0 at every frequency, so the cause is analog or in the ADC itself, not in
       the timing or averaging. Next-session checklist: `docs/NEXT_BOARD_SESSION.md`.
+      **2026-12-01, C5/C6 = 1 nF:** the common error term shrank 3–5× at every frequency, so the
+      main cause sat at the ADC input; R 988 now reads −0.43 / −0.70 / −0.16 % at 1000 / 333 /
+      91 Hz (100 pF the same day: +1.52 / +0.96 / −1.32 %), the rest unexplained. The short sweep's
+      "gain −0.25…−0.29 %" is the jumper's own ~3 Ω, not a channel mismatch. Kit check with `auto`
+      (100 Ω, 1k, 10k, 100k, 0.1 µF): all GOOD within ±1.5 %.
+      **Bug found 2026-12-01:** `auto` started at Rr 1k with a 100 kΩ resistor saw harmonics
+      0.21–0.24 (the current is in the noise at |Z|/Rr ≈ 95), called it nonlinear, kept Rr 1k and
+      answered FAULTY (nonlinear). Fixed the same day: `autorange.is_nonlinear` also needs the
+      harmonics at 3× what the noise alone gives (noise reads 1.4–1.9×, real diodes/LEDs 41×+),
+      used by both the plan step and `judge` (tests in `tests/test_autorange.py`).
       Then 1 nF (Rr 100k, needs a jumper move) and a big electrolytic (needs low amplitude —
       not supported yet).
 - [x] **Offset drift → automatic zero (found and built 2026-11-27):** node offsets moved by up to

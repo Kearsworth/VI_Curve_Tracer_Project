@@ -27,7 +27,7 @@ parts**; what the build changed is under the table.
 | Breadboard + jumper wires | — | prototyping |
 
 **As built (2026-11-26/27, every value in `docs/CASE1_WIRING.md`):**
-- Rr positions are **220 Ω / 1k / 10k / 100k** (221.4 / 1022 / 10290 / 101300 Ω in circuit).
+- Rr positions are **220 Ω / 1k / 10k / 100k** (217.6 / 1022 / 10290 / 101300 Ω in circuit; 221.4 for the 220 Ω until 2026-12-01).
   100 Ω isn't fitted: a shorted DUT would ask more current than the op-amp gives.
 - VR1/VR2 aren't fitted: the amplitude is set in firmware instead. The 10 µF caps aren't fitted
   either: 0.1 µF only, and the step-6 noise check (12.8 counts) came out in the "usable" band,

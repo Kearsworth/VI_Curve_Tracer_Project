@@ -64,6 +64,47 @@ def test_harmonics_separate_diodes_from_linear_parts():
         assert min(thd[c]) > autorange.NONLINEAR_THD, (c, min(thd[c]))
 
 
+def _small_current_capture(amp_counts, phi):
+    """The 2026-12-01 no-DUT capture with a sine of amp_counts added to node B: a resistor far
+    above Rr. 5 counts ~ 100 kohm at Rr 1k (46 mV at node B)."""
+    import os
+    import reader
+    path = os.path.join(os.path.dirname(__file__), "..", "hardware", "captures",
+                        "2026-12-01_mf1k_zero_ref_noDUT_1nF.txt")
+    lines = []
+    for line in open(path):
+        p = line.rstrip("\n").split(",")
+        if len(p) == 5 and line[:1].isdigit():
+            p[4] = str(int(round(float(p[4]) + amp_counts * np.sin(float(p[2]) + phi))))
+            line = ",".join(p) + "\n"
+        lines.append(line)
+    zero = reader.zero_cal(reader.load_capture(path))
+    return reader.frontend_to_raw(reader.parse_capture(lines), Rr=1022.0, cal_a=zero[0], cal_b=zero[1])
+
+
+@pytest.mark.parametrize("phi", [0.0, 1.6, 3.1, 4.7])
+def test_noise_harmonics_of_a_small_current_are_not_a_diode(phi):
+    # 2026-12-01: auto started at Rr 1k with a good 100 kohm read harmonics 0.21-0.24 (the current
+    # sits near the noise), called it nonlinear, never moved Rr and answered FAULTY
+    raw = _small_current_capture(5, phi)
+    assert autorange.current_thd(raw) > autorange.NONLINEAR_THD      # the old check was fooled
+    assert not autorange.is_nonlinear(raw)
+    out = autorange.judge(raw, ML)
+    assert (out["verdict"], out["range"]) == ("OUT_OF_RANGE", "above"), out["reason"]
+
+
+def test_real_diodes_and_leds_stay_nonlinear_with_the_noise_check():
+    import eval_real
+    rows = [r for r in eval_real.load_labels() if r["component"] in ("D", "LED")]
+    assert rows
+    for row in rows:
+        assert autorange.is_nonlinear(eval_real.raw_for(row)), row["file"]
+    rng = np.random.default_rng(4)
+    for c in ("D", "LED"):
+        for _ in range(10):
+            assert autorange.is_nonlinear(synth.generate_sample(c, "good", rng)), c
+
+
 # ---- judge(): the model's verdict only where it applies (real captures, 2026-11-27) ----------
 ML = {"verdict": "ML", "confidence": 1.0}   # stand-in, sure of itself: judge passes "ML" through
 

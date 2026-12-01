@@ -22,7 +22,8 @@ form; Phase B (real data) is under way.**
   every measurement, `docs/BOM.md` the parts). One OPA4134PA on ±15 V from a DD1718PA: ch A turns
   the DAC into the drive (gain 5.92), ch B buffers V_REF, ch C/D follow node A / node B into
   dividers to GPIO34/35. DUT from node A to node B, Rr from node B to GND, picked by a jumper:
-  220 Ω / 1k / 10k / 100k (221.4 / 1022 / 10290 / 101300 Ω in circuit).
+  220 Ω / 1k / 10k / 100k (217.6 / 1022 / 10290 / 101300 Ω in circuit). ADC input filter C5/C6 = 1 nF
+  since 2026-12-01.
 - **Firmware: `firmware/esp32/case1/case1_frontend_mf`.** Core 0 drives the DAC, core 1 reads the
   ADC by DMA; drive 1 kHz … 1 Hz (`f <hz>`), 50 points per cycle, A ≈ 4.66 V. After each burst it
   reads a GPIO32 offset reference that `reader.py` uses to cancel ADC offset drift.
@@ -37,9 +38,9 @@ form; Phase B (real data) is under way.**
 - **Real data: `python3 hardware/eval_real.py` → 52/52** (24 kit resistors 100 Ω–300 kΩ, C,
   diode, LED; open, short, reversed, graded soft faults). Lock-in values are within ±1.5 % of a
   multimeter.
-- **Open:** a ~1 % value error at 91–333 Hz (cause unknown; re-check after C5/C6 → 1 nF, parts
-  not here yet); drift correction checked over 2 minutes only; no real L, Zener or electrolytic
-  yet; soft faults are the weak classes (§7).
+- **Open:** values still read up to 0.7 % off at 333–1000 Hz (was up to 1.5 % with 100 pF C5/C6;
+  rest unexplained, `docs/CASE1_WIRING.md` ADC step 4); drift correction checked over 2 minutes
+  only; no real L, Zener or electrolytic yet; soft faults are the weak classes (§7).
 
 ## 3. Architecture & data flow
 
@@ -168,7 +169,8 @@ why and ask first. (Full reasoning in `docs/DESIGN.md`.)
 - **Drive amplitude:** synth trains A = 4–6 V and the firmware drives ≈ 4.66 V. At ±10 V the
   diode/LED/Zener knees fall outside the training data (`docs/BOM.md` §5). Electrolytic C can't
   be tested yet: the AC drive reverse-biases it (needs a DC bias or a low amplitude).
-- Values read ~1 % off at 91–333 Hz with `case1_frontend_mf` (cause unknown).
+- Values read up to 0.7 % off at 333–1000 Hz with `case1_frontend_mf` (C5/C6 = 1 nF; ~1.5 % with
+  the old 100 pF; the rest is unexplained).
 - Requires knowing capture settings (A, Rr) for normalization — they travel with the raw data.
 
 ## 8. Conventions
@@ -188,12 +190,10 @@ why and ask first. (Full reasoning in `docs/DESIGN.md`.)
 
 1. More real data (Phase B): inductors and Zeners; an electrolytic needs a DC bias or a low
    drive first.
-2. Swap C5/C6 to 1 nF when the parts arrive, redo the zero-cal, then re-check the noise and the
-   ~1 % error at 91–333 Hz.
-3. A long run of the GPIO32 drift correction (tens of minutes, a power cycle).
-4. Soft faults (Phase C): ESR tilt and knee features (the review band can't reach the
+2. A long run of the GPIO32 drift correction (tens of minutes, a power cycle).
+3. Soft faults (Phase C): ESR tilt and knee features (the review band can't reach the
    confident misses, e.g. high-ESR C).
-5. UI (not designed yet — will plan later).
+4. UI (not designed yet — will plan later).
 
 ## 10. Pointers
 
