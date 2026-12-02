@@ -205,17 +205,38 @@ def cycles_for(hz):
 
 
 # ---------------------------------------------------------------- board I/O
-def read_burst(ser, hz, timeout):
-    """Lines of the first whole burst whose meta line says drive_freq_hz ~ hz."""
+def read_burst(ser, hz, timeout, command=None):
+    """Lines of the first whole burst whose meta line says drive_freq_hz ~ hz.
+
+    With `command`: send it, and take only a burst that starts after the board has answered
+    `# ok cmd='...'` for every one of its lines, so the burst was captured after the command and
+    not before it (with the old Rr, or bytes the PC still held: on 2026-12-02 a reopened port
+    first gave ~24 kB of zeros and junk). It goes again each second until all lines are answered:
+    a board that was just reset misses them while booting, or drops the first line. A `# error`
+    before that counts only if it quotes our own line: the leading newline of the command flushes
+    whatever junk sat in the board's line buffer, and the board says `# error` about that junk."""
     buf, lines, active, t_end = b"", [], False, time.monotonic() + timeout
+    want = {c.strip() for c in (command or "").splitlines() if c.strip()}
+    seen, t_sent, t_rx = set(), -1e9, -1e9
+    acked = not want
     while time.monotonic() < t_end:
         chunk = ser.read(ser.in_waiting or 1)
-        if not chunk:
-            continue
-        buf += chunk
+        if chunk:
+            buf += chunk
+            t_rx = time.monotonic()
         *done, buf = buf.split(b"\n")
         for raw in done:
             line = raw.decode("ascii", "replace").rstrip("\r")
+            if not acked:
+                k = max(line.find("# ok cmd="), line.find("# error"))
+                line = line[k:] if k > 0 else line          # junk (NULs) glued in front of the answer
+                quoted = line.split("'")[1].strip() if line.count("'") >= 2 else None
+                if line.startswith("# ok cmd=") and quoted in want:
+                    seen.add(quoted)
+                    acked = seen == want
+                elif line.startswith("# error") and quoted in want:
+                    raise RuntimeError(line)
+                continue
             if line.startswith("# error"):
                 raise RuntimeError(line)
             if line.startswith("# drive_freq_hz="):
@@ -227,6 +248,12 @@ def read_burst(ser, hz, timeout):
                 lines.append(line)
                 if line.startswith("# burst="):
                     return lines
+        # resend only when the line is quiet: bytes in the last 50 ms may be an `# ok` on its way
+        # (921600 baud: a whole answer takes < 1 ms); a junk-filled buffer with no newline is not
+        now = time.monotonic()
+        if not acked and now - t_sent > 1.0 and now - t_rx > 0.05:
+            ser.write(command.encode())
+            t_sent = time.monotonic()
     raise TimeoutError(f"no {hz:g} Hz burst within {timeout:.0f} s: is case1_frontend_mf running?")
 
 
@@ -235,8 +262,29 @@ def capture(ser, hz, log=print):
     hz = 1000 / m
     n = cycles_for(hz)
     log(f"  capture {hz:.4g} Hz, {n} cycles ...")
-    ser.write(f"\nf {hz:.6g}\nn {n}\n".encode())
-    return read_burst(ser, hz, timeout=6 + (n + 6) / hz)
+    ser.reset_input_buffer()
+    # The board reads commands only between bursts: after a slow capture (4 cycles at 1 Hz) it
+    # keeps sending bursts that long, so the next command can wait a whole one first.
+    busy = getattr(ser, "_tester_burst_s", 0.0)
+    lines = read_burst(ser, hz, timeout=8 + busy + (n + 6) / hz, command=f"\nf {hz:.6g}\nn {n}\n")
+    try:
+        ser._tester_burst_s = (n + 2) / hz
+    except AttributeError:
+        pass
+    return lines
+
+
+def reopen(ser, tries=3):
+    """Open the port again after the owner moved the Rr jumper; a USB hiccup gets another Enter."""
+    import serial
+    for k in range(tries):
+        try:
+            ser.open()
+            return
+        except serial.SerialException as e:
+            if k == tries - 1:
+                raise
+            input(f"    >> เปิดพอร์ตไม่ได้ ({e}): เช็คสาย USB แล้วกด Enter อีกครั้ง ")
 
 
 def analyse(lines, rr, zero):
@@ -291,7 +339,12 @@ def main(argv=None):
             nonlocal rr_now
             want = actual[nominal]
             if abs(want - rr_now) / want > 0.05:
+                # Closed while you move the jumper. Left open and unread, it fills up and macOS stopped
+                # passing data on: 2026-12-02, no burst within 6 s after Enter while the board kept
+                # sending (its burst count ran on unbroken). Opening it again doesn't reset the board.
+                ser.close()
                 input(f"    >> ย้ายสายเลือก Rr ไปที่ตัว {want:g} ohm แล้วกด Enter (ตอนนี้ {rr_now:g} ohm) ")
+                reopen(ser)
                 rr_now = want
 
         f_hz, rr_nom = plan(z, 1000.0, nonlinear)
