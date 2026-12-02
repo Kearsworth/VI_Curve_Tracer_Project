@@ -48,7 +48,7 @@ prediction: a lock-in of the drive-frequency component gives Z = V/I directly
   accuracy is essentially flat — the signal has few harmonics. 360 is generous (1 point /
   degree), clean, and leaves headroom for sharp features. 400 gives no measurable gain;
   smaller (e.g. 180) would also work. Don't "upgrade" to 400 expecting improvement.
-- **Coverage**: we capture ≥1 full drive cycle (synth draws 8–24, the board sends up to 32),
+- **Coverage**: we capture ≥1 full drive cycle (synth draws 4–32 like `autorange.cycles_for`, the board sends up to 32),
   so all 0–360° are swept; calibration folds the cycles together, bins per degree, averages, and interpolates
   any empty bin. The loop is covered by construction; which quadrants it occupies is part
   of the signature (a resistor is Q1/Q3 only — that's correct, not a gap).
@@ -83,7 +83,7 @@ axes independently.
   MLP 95.6 %. More data helped more than another model, so `train.py` now uses 1,200 per class.
 - **Isolation Forest (anomaly)**: trained on **good parts only**, flags anything unusual.
   Matches the real world where faulty examples are rare. Lower AUC than the supervised
-  model (0.83 on the full-value-range synth, `vi_ml/eval_synth.py`; it was 0.87 on the old
+  model (0.85 on the full-value-range synth, `vi_ml/eval_synth.py`; it was 0.87 on the old
   one-value synth), but needs no faulty data.
 - **PyTorch / deep learning (future only)**: 1D-CNN / Siamese / autoencoder are on the
   roadmap for when there's enough *real* data. Not in the current runtime path.
@@ -103,6 +103,39 @@ side = series resistance). On the full-value-range synth they lifted Zener-leak
 recall from ~10% to ~85% and degraded-LED recall from ~20% to ~96%; `slope0` couldn't see
 either because its window around 0 V is dominated by the forward knee.
 
+Two definitions were fixed on 2026-12-02 without changing the count. Gemini 4 Neon found the
+`off_slope` problems, Codex reviewed the patch, and Claude found the `knee_V` one while checking
+the results.
+- **`off_slope`.** It used to fit the blocking side where |I| < 10 % of peak, which went wrong
+  three ways:
+  - that window let in the reverse Zener knee, adding +0.05 to every good Zener;
+  - a node-B DC offset moved the plateau in or out of it;
+  - cutting on the current axis kept only the low noise excursions of a real leak, so a true
+    0.21 read 0.05.
+
+  It now finds both knees from the signature on the voltage axis and fits dI/dV between them
+  with a 3-MAD trimmed line. That is offset-invariant and unbiased even for soft knees
+  (Zener leak 85.5 → 99.0 %).
+- **`knee_V`.** It is the one feature that tells a good diode or LED from a reversed one.
+  `phaseVI`, `symmetry` and `slope0` read the same both ways round, because a half-wave pulse
+  and its mirror have the same fundamental. It took the first point above 25 % of peak current,
+  so a single ADC spike in the non-conducting half flipped its sign. Now it needs ≥ 20° of
+  continuous conduction: reversed LED 97.5 → 100 %.
+
+Codex reviewed the `off_slope` patch before it went in: 9 findings, all reproduced.
+- **Fixed:**
+  - the model-revision guard (above);
+  - on a part whose two half-swings are equal (R, C, L), a tiny offset could flip the chosen side
+    and jump the slope (−1.38 → −0.13), so near-ties now pick +1;
+  - `symmetry` was NaN on an all-zero signature;
+  - the patch's own test passed the old knee parameter.
+- **Known, left as is** (the model is trained on them, and real Zeners will decide):
+  - on the softest good Zeners the knee walk keeps some knee points: off_slope 0.12 against a
+    low-bias slope of 0.05;
+  - one −100-count spike in a short Zener capture can move it 0.02 → 0.08;
+  - on C/L ellipses, where a blocking region means nothing, a single sample changing bins can
+    widen the fit window.
+
 ## Why faults are shape-changing (and drift is excluded)
 
 Detectable-from-shape faults change the loop: open, short, reversed, high ESR (cap),
@@ -112,6 +145,37 @@ A small value drift on an otherwise healthy part does **not** change the shape c
 shape alone it looks like a healthy component of a different value. Catching parametric
 drift needs a **reference-comparison** path (compare against the golden signature for that
 exact position), which is a roadmap item, not a flaw in the classifier.
+
+**A fault must show where the tester measures it (2026-12-02).** synth draws a fault's size
+against the part's own scale (ESR as a share of X_C, Q for an inductor), but the tester measures
+the *faulty* part at the frequency auto-range picks for it, and a fault changes |Z|, so that can
+be another frequency. There a 17–814 µF capacitor with 110–207 Ω ESR is measured at 1 kHz, where
+X_C is a few ohms: its loop is a good resistor's, and the tester, which isn't told it should be a
+capacitor, reports a good R with its value. Every high-ESR C the model missed (23 of 23) and
+every high-DCR L (10 of 10) was such a part; shorted turns were mostly measured where their Q
+equals a good inductor's. So synth now checks each part at its measuring frequency
+(`synth.visible_at`) and redraws it unless a good C has tan δ ≤ 8 %, a faulty one ≥ 12 %, a good
+L Q ≥ 8, a faulty one Q ≤ 3, and either stays at least 15° from a resistor's 0°. Catching a
+capacitor that reads as a resistor needs the type from the user (the reference path) or a second,
+lower frequency; a real one would mostly be an electrolytic, which the board can't drive yet.
+
+*Where* the tester measures is its own ranging flow, not the true |Z| at every frequency
+(Gemini review, 2026-12-02). The tester reads 1 kHz, extrapolates with an R + C or R + L model,
+checks 1 Hz if the part looks like a short, and re-plans from any reading that lands outside
+|Z|/Rr 0.5–2. That flow is one function, `synth.tester_range`: synth uses it with the true Z, and
+`hardware/autorange.main` with board readings. Checked there, 31 % of drawn high-ESR C read as a
+resistor (they are a few ohms of reactance under the ESR at 1 kHz, and nothing sends the tester
+lower), against 12 % when synth ranged with the true Z. The re-plan step was added for big C: at
+Rr 1k a ≥ 3 µF part is 1–5 % of the signal, so its 1 kHz angle can be far off and so can the plan
+built on it. `hardware/eval_flow.py` runs the flow with noisy readings end to end.
+
+The labels leave gaps on purpose, and what falls in them is out of training and out of
+`vi_ml/eval_synth.py`:
+- a C with tan δ 8–12 %;
+- an L with Q 3–8, which holds 28.5 % of drawn shorted turns;
+- a Zener leaking 1–3× its datasheet maximum.
+
+These are borderline by definition, but the per-fault numbers don't cover them.
 
 ## Why type is only meaningful when GOOD
 
@@ -153,7 +217,11 @@ The band was picked on `vi_ml/eval_synth.py`'s 7,200 unseen samples (113 errors)
 captures alone (their p_faulty is below 0.3 or above 0.9). Two-thirds of the errors are
 confident, so no sensible band reaches them: 22 of 23 missed high-ESR C have p_faulty < 0.2
 (none reaches 0.3), as do 9 of 10 missed high-DCR L and half the missed shorted turns. Those
-need features (ESR tilt, knee sharpness), not a band. The Isolation Forest flag was tried as a second trigger and dropped:
+need features (ESR tilt, knee sharpness), not a band. (2026-12-02: those confident misses turned
+out to be parts whose fault doesn't show at the measuring frequency — see "Why faults are
+shape-changing". With every label visible and the board model re-measured, the band holds 0.7 %
+of parts and 12 of the 30 errors, accuracy 99.7 % on the rest; after the 2026-12-02 review fixes,
+0.7 % of parts and 12 of 21 errors, 99.9 % on the rest.) The Isolation Forest flag was tried as a second trigger and dropped:
 on parts the model calls GOOD it caught 6 of 91 missed faults (only degraded and reversed
 diodes) and flagged 1.8 % of good parts.
 
@@ -170,7 +238,18 @@ L 10 mH–10 H), picks the drive frequency and Rr with the same auto-range rule 
 and adds the Case 1 board's measured imperfections (node noise and offset, ADC crosstalk and
 spikes, V/I skew, phase-locked sampling). Real captures so far agree with it: the 52 labelled
 ones all come out right, and the real good/faulty boundaries of graded soft faults match
-synth's ranges (`docs/CASE1_WIRING.md` ADC step 3).
+synth's ranges (`docs/CASE1_WIRING.md` ADC step 3). The 2026-12-02 audit re-measured the board
+model on the 1 nF board (noise that falls as the firmware averages 1000/F ADC pairs per point,
+~0.5 % harmonics from the 8-bit DAC and the ADC's nonlinearity, DC offsets as large as the real
+captures', A 4.3–5.0 V, skew σ 0.5°), fixed a load-line solver that gave ~15 % of Schottky
+signatures amp-sized currents, and set Zener leakage from the 1N5221B–1N5227B datasheet (good:
+up to its maximum; leak: ≥ 3× that and ≥ 100 µA at 1 V so this board can see it). The review that
+followed rebuilt the Zener from the same datasheet:
+- the reverse branch gives 20 mA (IZT) at -Vz and nothing at 0 V. It used to give 1 nA at -Vz,
+  which put the 1 mA knee 0.5–0.9 V past Vz, so real 2.4–2.7 V parts were outside the data;
+- the knee is as soft as ZZK allows (nVT 0.04–0.25 V);
+- "good" and "leak" are set by the total reverse current at 1 V, knee tail plus parallel R,
+  against the IR max table.
 
 ## Train/serve consistency
 
@@ -178,3 +257,9 @@ The exact same `calibrate` and `features` code path runs during training and dur
 inference. If they diverge, the model sees inputs shaped differently from what it learned,
 and predictions degrade silently. This is why both `train.py` and `verify.py` call the same
 functions — keep it that way.
+
+Same code isn't enough when the code changes and the saved models don't. Since 2026-12-02
+`train.py` stores a fingerprint of `calibrate.py` + `features.py` (`features.extractor_id()`, the
+syntax tree without comments or docstrings) in `meta.joblib`, and `verify.py` refuses models made
+with another one. The Codex review found the failure: with `off_slope` changed and the old models
+still on disk, a leaky Zener went from REVIEW (p 0.67) to GOOD (p 0.22) without a warning.

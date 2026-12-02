@@ -28,19 +28,37 @@ form; Phase B (real data) is under way.**
   ADC by DMA; drive 1 kHz … 1 Hz (`f <hz>`), 50 points per cycle, A ≈ 4.66 V. After each burst it
   reads a GPIO32 offset reference that `reader.py` uses to cancel ADC offset drift.
 - **PC: `hardware/reader.py` → the unchanged ML pipeline.** `hardware/autorange.py` picks frequency
-  and Rr with `synth.auto_range`, then `autorange.judge` gives the final answer: the model's
-  verdict, FAULTY for open/short, OUT_OF_RANGE when |Z|/Rr is outside 0.25–4, or REVIEW when
-  the model's p_faulty is 0.3–0.7 (since 2026-11-30; 1.9 % of unseen synthetic parts).
+  and Rr with `synth.tester_range`, the same function synth trains with:
+  1. a 1 kHz probe;
+  2. extrapolate, then plan;
+  3. a 1 Hz check if it looks like a short;
+  4. re-plan from a reading outside |Z|/Rr 0.5–2.
+
+  Then `autorange.judge` gives the final answer: the model's verdict, FAULTY for open/short,
+  OUT_OF_RANGE when |Z|/Rr is outside 0.25–4, or REVIEW when the model's p_faulty is 0.3–0.7
+  (since 2026-11-30; 0.7 % of unseen synthetic parts).
 - **ML: trained on synthetic data only** (14,400 samples since 2026-11-28): any value of
-  R/C/L/D/LED/Zener, simulated auto-range, measured board imperfections, 14 features. On 7,200
-  unseen synthetic samples (`python3 vi_ml/eval_synth.py`): health 98.4 % (good called GOOD
-  99.1 %), type 100 % on good parts, anomaly ROC-AUC 0.83.
+  R/C/L/D/LED/Zener, the tester's own ranging flow, measured board imperfections, 14 features.
+- **Synthetic results:** on 7,200 unseen synthetic samples (`python3 vi_ml/eval_synth.py`):
+  health 99.7 % (good called GOOD 99.7 %), type 100 % on good parts, anomaly ROC-AUC 0.85.
+- **End to end:** through the ranging flow with noisy readings (`python3 hardware/eval_flow.py`),
+  good R/C/L are GOOD 99–100 %.
+- **Audit:** synth was audited, then cross-reviewed by Gemini, on 2026-12-02 (`docs/ROADMAP.md`
+  Phase C):
+  - every label is visible where the tester measures;
+  - the board model is re-measured;
+  - the Zener comes from its datasheet;
+  - `off_slope` and `knee_V` are fixed.
 - **Real data: `python3 hardware/eval_real.py` → 52/52** (24 kit resistors 100 Ω–300 kΩ, C,
   diode, LED; open, short, reversed, graded soft faults). Lock-in values are within ±1.5 % of a
   multimeter.
-- **Open:** values still read up to 0.7 % off at 333–1000 Hz (was up to 1.5 % with 100 pF C5/C6;
-  rest unexplained, `docs/CASE1_WIRING.md` ADC step 4); drift correction checked over 2 minutes
-  only; no real L, Zener or electrolytic yet; soft faults are the weak classes (§7).
+- **Open:**
+  - Values read −0.65 % at 333 Hz. The 1 kHz error was the firmware's trapezoid alignment, and
+    `reader.py` undoes it now; the 333 Hz cause is in `docs/research/2026-12-02_adc_error.md`.
+  - The MCP3208 arrived (not wired).
+  - Drift correction is checked over 2 minutes only.
+  - No real L, Zener or electrolytic yet.
+  - Weakest classes are in §7.
 
 ## 3. Architecture & data flow
 
@@ -66,6 +84,8 @@ form; Phase B (real data) is under way.**
 
 **Golden rule:** the *same* `calibrate` + `features` code runs at training time and at
 inference time. If you change one, it must stay identical for both, or predictions break.
+`verify.py` refuses models whose stored `features.extractor_id()` (a fingerprint of `calibrate.py` +
+`features.py`) differs from the code's: after changing either, retrain (`python3 vi_ml/train.py`).
 
 ## 4. Directory map
 
@@ -85,7 +105,7 @@ tests/            pytest tests that encode the invariants (run these after chang
 hardware/         PC side of the board: reader.py (serial frames → raw dict, zero-cal, drift
                   correction), autorange.py (frequency + Rr per part; judge() = final answer),
                   collect.py (guided batch capture), eval_real.py (model on the labelled real
-                  captures), plot_real_signatures.py (README figure), demo_replay.py (steps
+                  captures), eval_flow.py (R/C/L through the ranging flow with noisy readings), plot_real_signatures.py (README figure), demo_replay.py (steps
                   through the real captures with the full pipeline: the demo without the board),
                   demo_r.py, adc_check.py, and the two-board-era live demos
   captures/       labelled real Case 1 captures + labels.csv (also run by
@@ -118,6 +138,7 @@ pytest -q                                   # run the invariant tests (do this a
 python3 hardware/eval_real.py               # the model on the labelled real captures
 python3 hardware/demo_replay.py             # step through real captures: the tester without the board
 python3 vi_ml/eval_synth.py                 # synthetic numbers on an unseen set (~1 min)
+python3 hardware/eval_flow.py               # R/C/L end to end through the tester's ranging (~3 min)
 ```
 
 ## 6. Key design decisions — DO NOT silently undo these
@@ -151,26 +172,45 @@ why and ask first. (Full reasoning in `docs/DESIGN.md`.)
 7. **14 interpretable features, not 720 raw points.** Interpretable + works with little data.
    12 original + 2 soft-fault features added 2026-11-27 with the owner's OK: `off_slope`
    (blocking-side dI/dV → junction leakage) and `on_res` (conducting-side dV/dI past the knee →
-   degraded diode/LED). (A CNN could consume raw points later; separate roadmap item.)
+   degraded diode/LED). On 2026-12-02 `off_slope` was redefined: it fits between the two knees,
+   found on the voltage axis, with a trimmed line. `knee_V` now needs ≥ 20° of conduction; it is
+   the only polarity feature, and a single spike used to flip it. The count stays 14. (A CNN could consume raw points later; separate roadmap item.)
 
 ## 7. Known limitations (state these honestly; don't hide them)
 
 - The model is trained on **synthetic data only**. The real check is 52 labelled captures (all
   right): too few to compare with the synthetic numbers, and soft faults only at a few strengths.
-- **Soft faults are the weak spot** (synthetic, `vi_ml/eval_synth.py`): Zener leak 89 %, high-ESR C
-  90 %, shorted turns 91 %, high-DCR L 95 %, leaky C 97 %, degraded diode 97 %; hard faults 100 %.
-  synth's board model matches the DMA firmware (crosstalk ≤ 0.5 %, V/I skew σ 0.75°): the old
-  50 Hz polling sketch (~2.4° skew) is outside it. "Good" C allows DF up to 6% (class-II ceramics measured ~4–5%);
-  healthy aluminium electrolytics can reach DF 10–20%, which this synth would call high-ESR —
-  ESR limits really depend on the capacitor type (needs the reference/type path).
+- **Weakest classes** (synthetic, `vi_ml/eval_synth.py`, seeds 1–2): degraded LED 98–98.5 %,
+  leaky C 98.2–99.5 %, good LED 97.8–99 % (blue/white LEDs near the drive amplitude), high-ESR C
+  99.1–100 %; Zener leak 99–99.5 %; hard faults 100 %.
+- **A fault must be visible where the tester measures it.**
+  - A C or L whose loss swamps its reactance at the frequency the tester's own ranging picks
+    reads as a resistor, and the tester reports a good R with its value. No shape can tell, so
+    synth leaves such parts out: 31 % of drawn high-ESR C, mostly big C read at 1 kHz.
+  - The labels also leave gaps (C tan δ 8–12 %, L Q 3–8 with 28.5 % of shorted turns, Zener
+    leak 1–3× IR max) that the per-fault numbers don't cover.
+  - End to end (`hardware/eval_flow.py`), shorted-turn L whose inductance drops to a few mH
+    answer OUT_OF_RANGE (17–23 %).
+- **Zener is modelled from the 1N5221B–1N5228B datasheet:** Vz at IZT 20 mA, soft knees as ZZK
+  allows, leakage against the IR max table. No real Zener has been captured yet.
+  On the softest good knees, `off_slope` still keeps some knee points (0.12 against a true 0.05;
+  Codex review, `docs/DESIGN.md`).
+- **Board model:** synth's board model is the 1 nF
+  board (V/I skew σ 0.5°, noise that falls with the firmware's averaging, ~0.5 % drive and ADC
+  harmonics, offsets up to ~0.3 V); the old 50 Hz polling sketch (~2.4° skew) is outside it.
+  "Good" C allows DF up to 8 % (our 100 nF ceramics read 4.4–5.1 %); healthy aluminium
+  electrolytics can reach DF 10–20 %, which this synth would call high-ESR — ESR limits really
+  depend on the capacitor type (needs the reference/type path). "Good" L needs Q ≥ 8, but cheap
+  chokes can be Q 2–8 at 1 kHz: untrained, waiting for real inductors (`docs/NEXT_BOARD_SESSION.md` §2).
 - **Measuring range:** the model judges |Z|/Rr from 0.25 to 4 with Rr 221 Ω … 101 kΩ, so
   resistive parts from ~55 Ω to ~400 kΩ (trained on 100 Ω–300 kΩ); outside that the tester
   answers OUT_OF_RANGE. The Rr jumper is moved by hand when autorange asks.
-- **Drive amplitude:** synth trains A = 4–6 V and the firmware drives ≈ 4.66 V. At ±10 V the
+- **Drive amplitude:** synth trains A = 4.3–5.0 V and the firmware drives ≈ 4.66 V. At ±10 V the
   diode/LED/Zener knees fall outside the training data (`docs/BOM.md` §5). Electrolytic C can't
   be tested yet: the AC drive reverse-biases it (needs a DC bias or a low amplitude).
-- Values read up to 0.7 % off at 333–1000 Hz with `case1_frontend_mf` (C5/C6 = 1 nF; ~1.5 % with
-  the old 100 pF; the rest is unexplained).
+- Values read −0.65 % at 333 Hz with `case1_frontend_mf` (C5/C6 = 1 nF). The 1 kHz error
+  (−0.43 %) was the firmware's trapezoid V/I alignment, and `reader.frontend_to_raw` undoes it
+  since 2026-12-02. The 333 Hz cause is open (`docs/research/2026-12-02_adc_error.md`).
 - Requires knowing capture settings (A, Rr) for normalization — they travel with the raw data.
 
 ## 8. Conventions
@@ -191,8 +231,8 @@ why and ask first. (Full reasoning in `docs/DESIGN.md`.)
 1. More real data (Phase B): inductors and Zeners; an electrolytic needs a DC bias or a low
    drive first.
 2. A long run of the GPIO32 drift correction (tens of minutes, a power cycle).
-3. Soft faults (Phase C): ESR tilt and knee features (the review band can't reach the
-   confident misses, e.g. high-ESR C).
+3. The 333 Hz value error, then the MCP3208 (arrived 2026-12-02). The bench steps are in
+   `docs/research/2026-12-02_adc_error.md`.
 4. UI (not designed yet — will plan later).
 
 ## 10. Pointers

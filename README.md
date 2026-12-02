@@ -60,7 +60,7 @@ flowchart LR
   Example: a good 10 Ω or 1 MΩ resistor.
 - **It says when it isn't sure.** If the model's probability of FAULTY is between 0.3 and 0.7,
   the tester answers **REVIEW** (check this part by hand). On unseen synthetic data that sends
-  1.9 % of parts to review and catches 35 % of the model's mistakes.
+  0.7 % of parts to review and catches 12 of the model's 21 mistakes.
 - **The model:** 360 points indexed by drive phase, then 14 interpretable features, then a
   Random Forest (health, type) and an Isolation Forest (anomaly). The reasons are in
   [`docs/DESIGN.md`](docs/DESIGN.md).
@@ -103,14 +103,18 @@ reasoning are in [`docs/BOM.md`](docs/BOM.md).
 | **Real captures** (`hardware/captures/`) | 52/52 verdicts correct (33 good, 19 faulty). Good: 24 kit resistors 100 Ω – 300 kΩ plus 988 Ω and 2k‖2k (28 captures), 0.1 µF ceramic, 1N4148, LED. Faulty: open, short, reversed diode, reversed LED, leaky C, high-ESR C, degraded diode and LED, built at several severities |
 | **Measuring known parts** | 24 resistors of a 1 % kit, 100 Ω – 300 kΩ, auto-ranged: within ±1.5 % of a multimeter. 0.1 µF ceramic → 97–101 nF |
 | **Outside the range** | Good 10 Ω, 47 Ω, 470 kΩ and 1 MΩ resistors → OUT_OF_RANGE with the measured value. Open and short → FAULTY |
-| **Synthetic set the model never saw** (any value, measured board noise: `python3 vi_ml/eval_synth.py`) | health 98.4 % (good parts called GOOD 99.1 %), type 100 % on good parts, anomaly ROC-AUC 0.83. REVIEW band 0.3–0.7: 1.9 % of parts, 99.0 % right on the rest |
+| **Synthetic set the model never saw** (any value, measured board noise: `python3 vi_ml/eval_synth.py`) | health 99.7 % (good parts called GOOD 99.7 %), type 100 % on good parts, anomaly ROC-AUC 0.85. REVIEW band 0.3–0.7: 0.7 % of parts, 99.9 % right on the rest |
+| **End to end through the tester's ranging** (noisy readings at every step: `python3 hardware/eval_flow.py`) | good R, C, L called GOOD 99–100 %; high-ESR C, high-DCR L 99–100 % FAULTY, leaky C 93 % (7 % REVIEW) |
 
 Still open:
-- Soft faults are the weakest classes on synthetic data: Zener leak 89 %, high-ESR C 90 %,
-  shorted turns 91 %, high-DCR L 95 %. Hard faults (open, short) are 100 %.
+- The weakest classes on synthetic data are degraded LED and leaky C (~98 %); every soft fault
+  is ≥ 98 % and hard faults (open, short) 100 %. A capacitor or inductor whose loss swamps its
+  reactance at the test frequency reads as a resistor: the tester reports a good R with its value.
+  Shorted-turn inductors that drop to a few mH are below the board's range (OUT_OF_RANGE).
 - Not tried on real parts yet: inductors, Zeners and electrolytic capacitors. Electrolytics need
   a lower drive amplitude or a DC bias, which the board doesn't have yet.
-- The multi-frequency firmware reads values ~1 % off at 91–333 Hz. The cause isn't known yet.
+- Values read 0.65 % low at 333 Hz. The 1 kHz error was the firmware's V/I alignment, and the
+  reader now corrects it ([`docs/research/2026-12-02_adc_error.md`](docs/research/2026-12-02_adc_error.md)).
 
 The live task list is in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
@@ -121,10 +125,11 @@ No hardware needed:
 ```bash
 pip install -r requirements.txt
 cd vi_ml && python3 demo.py        # train + save the models, try a few samples
-cd .. && pytest -q                 # invariant tests (188)
+cd .. && pytest -q                 # invariant tests (263)
 python3 hardware/eval_real.py      # the model on the labelled real captures
 python3 hardware/demo_replay.py    # step through the real captures: the tester's screen, no board
 python3 vi_ml/eval_synth.py        # the synthetic numbers above (~1 min)
+python3 hardware/eval_flow.py      # R/C/L end to end through the tester's ranging (~3 min)
 ```
 
 With the board:
