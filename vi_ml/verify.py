@@ -36,6 +36,10 @@ _CACHE = {}
 
 def _load():
     if not _CACHE:
+        meta = joblib.load(os.path.join(MODEL_DIR, 'meta.joblib'))
+        if meta.get('extractor') != features.extractor_id():
+            raise RuntimeError("the models in vi_ml/models were trained with a different calibrate.py / "
+                               "features.py: retrain with `python3 vi_ml/train.py`")
         _CACHE['health'] = joblib.load(os.path.join(MODEL_DIR, 'health_rf.joblib'))
         _CACHE['type'] = joblib.load(os.path.join(MODEL_DIR, 'type_rf.joblib'))
         _CACHE['anomaly'] = joblib.load(os.path.join(MODEL_DIR, 'anomaly_if.joblib'))
