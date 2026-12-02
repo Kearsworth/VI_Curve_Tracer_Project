@@ -25,7 +25,7 @@ names the part type and flags anomalies.
 ![Real V-I signatures and the model's verdicts](docs/images/real_signatures.png)
 
 Each panel is a real capture from [`hardware/captures/`](hardware/captures/). It goes through
-the same calibrate → features → verify path the model was trained with. The model gets all 52 scored
+the same calibrate → features → verify path the model was trained with. The model gets all 53 scored
 labelled captures right (`python3 hardware/eval_real.py`). Figure:
 `python3 hardware/plot_real_signatures.py`.
 
@@ -100,7 +100,7 @@ reasoning are in [`docs/BOM.md`](docs/BOM.md).
 
 | | |
 |---|---|
-| **Real captures** (`hardware/captures/`) | 52/52 verdicts correct (33 good, 19 faulty). Good: 24 kit resistors 100 Ω – 300 kΩ plus 988 Ω and 2k‖2k (28 captures), 0.1 µF ceramic, 1N4148, LED. Faulty: open, short, reversed diode, reversed LED, leaky C, high-ESR C, degraded diode and LED, built at several severities |
+| **Real captures** (`hardware/captures/`) | 53/53 verdicts correct (33 good, 20 faulty). Good: 24 kit resistors 100 Ω – 300 kΩ plus 988 Ω and 2k‖2k (28 captures), 0.1 µF ceramic, 1N4148, LED. Faulty: open, short, reversed diode, reversed LED, leaky C, high-ESR C, degraded diode and LED, built at several severities; 1 nF + 47 kΩ (high ESR, auto-ranged to Rr 100k) |
 | **Measuring known parts** | 24 resistors of a 1 % kit, 100 Ω – 300 kΩ, auto-ranged: within ±1.5 % of a multimeter. 0.1 µF ceramic → 97–101 nF |
 | **Outside the range** | Good 10 Ω, 47 Ω, 470 kΩ and 1 MΩ resistors → OUT_OF_RANGE with the measured value. Open and short → FAULTY |
 | **Synthetic set the model never saw** (any value, measured board noise: `python3 vi_ml/eval_synth.py`) | health 99.7 % (good parts called GOOD 99.7 %), type 100 % on good parts, anomaly ROC-AUC 0.85. REVIEW band 0.3–0.7: 0.7 % of parts, 99.9 % right on the rest |

@@ -321,7 +321,17 @@ Ordered roughly by priority. Check items off as they land.
       - *Result* (`vi_ml/eval_synth.py`, seed 1; seed 2 alike): health 99.7 %, MCC 0.993, good
         parts GOOD 99.7 %, type 100 %, anomaly ROC-AUC 0.85. REVIEW holds 0.7 % of parts and
         12 of the 21 errors (99.9 % right on the rest). Weakest: leaky C 98.2 %, degraded LED
-        98.0 %, good LED 99.0 %, high-ESR C 99.1 %. Real captures 52/52, none in the band.
+        98.0 %, good LED 99.0 %, high-ESR C 99.1 %. Real captures 52/52, none in the band (53/53
+        with the 1 nF + 47 kΩ capture from the 2026-12-03 board check of the new `auto`).
+      - *Board check of the new `auto`, 2026-12-03:*
+        - R 988 Ω started at Rr 100k: asked for the 1k jumper, then GOOD at 991.7 Ω;
+        - C 100 nF: GOOD, 100 nF;
+        - C 1 nF: GOOD, 1.07 nF at Rr 100k;
+        - 1 nF + 150 Ω: GOOD, correctly, since ESR/X_C is 0.001;
+        - 1 nF + 47 kΩ: FAULTY (p 0.998, now a labelled capture).
+
+        No timeouts across the jumper moves. Not exercised on the board: the re-plan step and
+        the 1 Hz check, which need a µF part.
         pytest 263.
 - [x] **1 kHz value error. Done 2026-12-02** (Codex analysis, verified by re-running it). The
       firmware aligns V and I by reading node A as the mean of the A conversions 10 µs either side

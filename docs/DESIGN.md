@@ -193,7 +193,7 @@ on. So `hardware/autorange.judge` checks the lock-in first: no current → FAULT
 near 0 → FAULTY (short), |Z|/Rr outside 0.25–4 on a linear part → OUT_OF_RANGE with the value
 and the Rr or frequency to try instead; everything else gets the model's verdict. A part with
 strong harmonics (diode, LED, Zener) skips the short and range checks and gets the model's
-verdict. All 52
+verdict. All 53
 scored real captures stay with the model (`tests/test_autorange.py`).
 
 ## Why the tester can answer REVIEW (added 2026-11-30)
@@ -236,7 +236,7 @@ hardware is ready; the plan is to fine-tune / re-validate on real data later.
 Since 2026-11-27 synth draws every value over the whole range (R 100 Ω–300 kΩ, C 1 nF–1000 µF,
 L 10 mH–10 H), picks the drive frequency and Rr with the same auto-range rule the board uses,
 and adds the Case 1 board's measured imperfections (node noise and offset, ADC crosstalk and
-spikes, V/I skew, phase-locked sampling). Real captures so far agree with it: the 52 labelled
+spikes, V/I skew, phase-locked sampling). Real captures so far agree with it: the 53 labelled
 ones all come out right, and the real good/faulty boundaries of graded soft faults match
 synth's ranges (`docs/CASE1_WIRING.md` ADC step 3). The 2026-12-02 audit re-measured the board
 model on the 1 nF board (noise that falls as the firmware averages 1000/F ADC pairs per point,

@@ -49,8 +49,8 @@ form; Phase B (real data) is under way.**
   - the board model is re-measured;
   - the Zener comes from its datasheet;
   - `off_slope` and `knee_V` are fixed.
-- **Real data: `python3 hardware/eval_real.py` → 52/52** (24 kit resistors 100 Ω–300 kΩ, C,
-  diode, LED; open, short, reversed, graded soft faults). Lock-in values are within ±1.5 % of a
+- **Real data: `python3 hardware/eval_real.py` → 53/53** (24 kit resistors 100 Ω–300 kΩ, C,
+  diode, LED; open, short, reversed, graded soft faults; 1 nF + 47 kΩ from the 2026-12-03 board check). Lock-in values are within ±1.5 % of a
   multimeter.
 - **Open:**
   - Values read −0.65 % at 333 Hz. The 1 kHz error was the firmware's trapezoid alignment, and
@@ -178,7 +178,7 @@ why and ask first. (Full reasoning in `docs/DESIGN.md`.)
 
 ## 7. Known limitations (state these honestly; don't hide them)
 
-- The model is trained on **synthetic data only**. The real check is 52 labelled captures (all
+- The model is trained on **synthetic data only**. The real check is 53 labelled captures (all
   right): too few to compare with the synthetic numbers, and soft faults only at a few strengths.
 - **Weakest classes** (synthetic, `vi_ml/eval_synth.py`, seeds 1–2): degraded LED 98–98.5 %,
   leaky C 98.2–99.5 %, good LED 97.8–99 % (blue/white LEDs near the drive amplitude), high-ESR C
