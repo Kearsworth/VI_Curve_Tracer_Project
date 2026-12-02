@@ -51,7 +51,7 @@ NONLINEAR_THD = 0.15        # harmonics / fundamental of the current: diode ~0.5
 # 41-118x, synth D/LED/Zener 22x and up. 2026-12-01: a good 100 kohm at Rr 1k (|Z|/Rr ~95) read
 # harmonics 0.21-0.24 from noise, was called nonlinear and auto-range never moved Rr.
 NOISE_THD_FACTOR = 3.0
-SHORT_RATIO = 0.1           # |Z| / Rr below this at the smallest Rr: short, or a C too big for 1 kHz
+SHORT_RATIO = synth.SHORT_RATIO   # |Z| / Rr below this at the smallest Rr: short, or a C too big for 1 kHz
 HEADER = "index,t_us,phase_rad,adc_v_counts,adc_i_counts"
 
 # Where the model's verdict applies (judge). synth.auto_range puts |Z|/Rr in [0.5, 2] when it
@@ -166,18 +166,9 @@ def fmt_ohm(r):
     return f"{r / 1e6:.3g} Mohm" if r >= 1e6 else f"{r / 1e3:.3g} kohm" if r >= 1e3 else f"{r:.3g} ohm"
 
 
-def z_model(z, f):
-    """|Z| at any frequency from one measurement z (complex ohms) at f: R if nearly resistive,
-    else R + C or R + L in series."""
-    w = 2 * np.pi * f
-    r, x = z.real, z.imag
-    if abs(x) < 0.1 * abs(z):
-        return lambda ff: complex(abs(z), 0.0)
-    if x < 0:
-        c = -1 / (w * x)
-        return lambda ff: complex(r, -1 / (2 * np.pi * ff * c))
-    l = x / w
-    return lambda ff: complex(r, 2 * np.pi * ff * l)
+# |Z| at any frequency from one reading; lives in synth so the training data ranges parts the same
+# way (synth.tester_range runs the whole ranging flow for both)
+z_model = synth.z_model
 
 
 def plan(z, f, nonlinear):
@@ -347,27 +338,35 @@ def main(argv=None):
                 reopen(ser)
                 rr_now = want
 
-        f_hz, rr_nom = plan(z, 1000.0, nonlinear)
-        print(f"[2] plan: {f_hz:.4g} Hz with Rr {actual[rr_nom]:g} ohm")
-        need_rr(rr_nom)
-        lines = capture(ser, f_hz)
-        cap, raw, z, thd = analyse(lines, rr_now, zero)
+        if nonlinear:
+            f_hz, rr_nom = plan(z, 1000.0, nonlinear)
+            print(f"[2] plan: {f_hz:.4g} Hz with Rr {actual[rr_nom]:g} ohm")
+            need_rr(rr_nom)
+            lines = capture(ser, f_hz)
+            cap, raw, z, thd = analyse(lines, rr_now, zero)
+        else:
+            # R, C, L: the ranging flow synth trains on (synth.tester_range): plan from the 1 kHz
+            # reading, check 1 Hz if it looks like a short, and re-plan from a reading that landed
+            # outside |Z|/Rr 0.5-2 (a big C read at Rr 1k gives a few % of signal: its angle, and
+            # so the plan, can be far off)
+            start = min(actual, key=lambda k: abs(actual[k] - rr_now))
+            seen = {(1000.0, start): (lines, cap, raw, z, thd)}
 
-        smallest = synth.RR_OPTIONS[0]
-        if not nonlinear and rr_nom == smallest and abs(z) / rr_now < SHORT_RATIO and f_hz > synth.TEST_FREQS_HZ[-1]:
-            f_low = synth.TEST_FREQS_HZ[-1]
-            print(f"[3] looks like a short at {rr_now:g} ohm: checking {f_low:g} Hz for a big capacitor")
-            lines_low = capture(ser, f_low)
-            cap_l, raw_l, z_l, thd_l = analyse(lines_low, rr_now, zero)
-            if abs(z_l) > 5 * abs(z) and z_l.imag < 0:
-                f2, rr2 = plan(z_l, f_low, False)
-                print(f"    opens up at {f_low:g} Hz ({describe(z_l, f_low, rr_now)}): plan {f2:.4g} Hz, Rr {actual[rr2]:g}")
-                need_rr(rr2)
-                f_hz, rr_nom = f2, rr2
+            def measure(f, nominal):
+                if (f, nominal) not in seen:
+                    need_rr(nominal)
+                    got = capture(ser, f)
+                    seen[(f, nominal)] = (got,) + tuple(analyse(got, rr_now, zero))
+                    zz = seen[(f, nominal)][3]
+                    print(f"    {f:.4g} Hz, Rr {rr_now:g} ohm: |Z| {abs(zz):.4g} ohm, {describe(zz, f, rr_now)}")
+                return seen[(f, nominal)][3]
+
+            f_hz, rr_nom = synth.tester_range(measure, rr_start=start, log=lambda m: print(f"[2] {m}"))
+            lines, cap, raw, z, thd = seen[(f_hz, rr_nom)]
+            if abs(actual[rr_nom] - rr_now) / actual[rr_nom] > 0.05:      # last reading elsewhere: go back
+                need_rr(rr_nom)
                 lines = capture(ser, f_hz)
                 cap, raw, z, thd = analyse(lines, rr_now, zero)
-            else:
-                print(f"    still {abs(z_l):.3g} ohm at {f_low:g} Hz: a real short")
 
     with open(LAST, "w") as fh:
         fh.write("\n".join(lines) + "\n")
