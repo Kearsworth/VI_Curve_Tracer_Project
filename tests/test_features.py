@@ -66,11 +66,14 @@ def test_symmetry_is_finite_without_signal():
     assert features._symmetry(np.zeros(360), np.zeros(360)) == 0.0
 
 
-def test_models_from_another_extractor_are_refused(monkeypatch):
-    # the same calibrate + features must run at training and at inference (golden rule)
+def test_models_from_another_extractor_are_refused(monkeypatch, tmp_path):
+    # the same calibrate + features must run at training and at inference (golden rule).
+    # Its own meta.joblib in tmp_path: vi_ml/models is git-ignored, so CI has none at this point.
+    import joblib
     import verify
+    joblib.dump({"extractor": "an-older-extractor"}, tmp_path / "meta.joblib")
+    monkeypatch.setattr(verify, "MODEL_DIR", str(tmp_path))
     verify._CACHE.clear()
-    monkeypatch.setattr(features, "extractor_id", lambda: "not-the-one-the-models-know")
     with pytest.raises(RuntimeError, match="retrain"):
         verify._load()
     verify._CACHE.clear()
