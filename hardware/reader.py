@@ -89,6 +89,9 @@ class Capture:
     ref_counts: float = None                      # mean `ref_counts=` of the `# burst=` lines (reference divider)
 
 
+_TEXT_META = ("vi_align",)          # meta values kept as text; the rest are numbers
+
+
 def _parse_meta(line, meta):
     for tok in line.lstrip("#").split():
         key, sep, val = tok.partition("=")
@@ -96,7 +99,21 @@ def _parse_meta(line, meta):
             try:
                 meta[key] = float(val)
             except ValueError:
-                pass
+                if key in _TEXT_META:
+                    meta[key] = val
+
+
+def trapezoid_gain(meta):
+    """What the firmware's V/I alignment does to node A's fundamental. With vi_align=trapezoid
+    (case1_frontend_mf) it reads A at B's instant as the mean of the two A conversions one ADC
+    slot (adc_us_per_conv) either side, which scales a sine by cos(2*pi*f*dt); averaging M pairs
+    acts on both channels alike. 2026-12-02 (Codex, on the 1 nF sweep): that predicts |Z| of the
+    988 ohm resistor -0.401 % low at 1 kHz against -0.431 % measured; undone it reads 987.7 ohm.
+    It explains only -0.045 % of the -0.70 % at 333 Hz."""
+    f, dt = meta.get("drive_freq_hz"), meta.get("adc_us_per_conv")
+    if meta.get("vi_align") != "trapezoid" or not f or not dt:
+        return 1.0
+    return float(np.cos(2 * np.pi * f * dt * 1e-6))
 
 
 def _parse_row(line):
@@ -349,6 +366,11 @@ def frontend_to_raw(cap, Rr=None, A=None, cal_a=None, cal_b=None, fe=None, align
     absolute = ChannelCal(0.0, vref / ADC_MAX)          # pin volts, not centred
     pin_a = (cal_a or absolute).to_volts(cap.adc_v[sl])
     pin_b = (cal_b or absolute).to_volts(cap.adc_i[sl])
+    c = trapezoid_gain(cap.meta)
+    if c != 1.0:                                        # undo the alignment's loss on A's fundamental
+        basis = np.c_[np.sin(cap.phase[sl]), np.cos(cap.phase[sl])]
+        coef = np.linalg.lstsq(basis, pin_a - pin_a.mean(), rcond=None)[0]
+        pin_a = pin_a + (1.0 / c - 1.0) * (basis @ coef)
     v, i = fe.dut(pin_a, pin_b, Rr)
     node_a = fe.node_from_pin(pin_a, "a")
     if A is None:
