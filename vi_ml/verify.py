@@ -27,8 +27,9 @@ MODEL_DIR = os.path.join(os.path.dirname(__file__), 'models')
 # unseen samples: 1.9 % of parts land here and hold 35 % of the model's errors (accuracy on
 # the rest 98.4 -> 99.0 %); none of the 52 real captures does (all < 0.3 or > 0.9).
 # 0.4-0.6 holds only 18 % of the errors; 0.2-0.8 holds 50 % but sends 3.6 % of good parts.
-# Errors the model makes confidently (22 of 23 missed high-ESR C have p_faulty < 0.2, none
-# reaches 0.3) stay outside any sensible band: those need better features, not a band.
+# After the 2026-12-02 synth audit and its review (ranging as the tester does it, datasheet Zener,
+# fixed off_slope/knee_V): 0.7 % of parts, 12 of 21 errors, 99.9 % right on the rest (after the audit
+# alone: 0.7 %, 12 of 30, 99.7 %); the real captures still stay outside the band.
 REVIEW_BAND = (0.3, 0.7)
 
 _CACHE = {}
@@ -36,6 +37,10 @@ _CACHE = {}
 
 def _load():
     if not _CACHE:
+        meta = joblib.load(os.path.join(MODEL_DIR, 'meta.joblib'))
+        if meta.get('extractor') != features.extractor_id():
+            raise RuntimeError("the models in vi_ml/models were trained with a different calibrate.py / "
+                               "features.py: retrain with `python3 vi_ml/train.py`")
         _CACHE['health'] = joblib.load(os.path.join(MODEL_DIR, 'health_rf.joblib'))
         _CACHE['type'] = joblib.load(os.path.join(MODEL_DIR, 'type_rf.joblib'))
         _CACHE['anomaly'] = joblib.load(os.path.join(MODEL_DIR, 'anomaly_if.joblib'))

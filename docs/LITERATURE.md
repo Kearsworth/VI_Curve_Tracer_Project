@@ -11,7 +11,12 @@
 > leak. Trained on 14,400 samples and scored on 7,200 unseen ones (`python3 vi_ml/eval_synth.py`):
 > health 98.4 %, MCC 0.97, type 100 % on good parts, anomaly ROC-AUC 0.83; the weakest soft
 > faults are Zener leak 89 %, high-ESR C 90 % and shorted turns 91 %. The MCC /
-> confusion-matrix follow-up from §3 is a `docs/ROADMAP.md` Phase C item.
+> confusion-matrix follow-up from §3 is a `docs/ROADMAP.md` Phase C item. **2026-12-02:** most of
+> those soft-fault misses were parts whose fault doesn't show at the frequency the tester
+> measures them (a high-ESR C that reads as a pure resistor); with every label visible there and
+> the board model re-measured: health 99.6 %, MCC 0.99, weakest Zener leak 92 %. After a cross-model
+> review the same day (ranging as the tester does it, a datasheet Zener, fixed `off_slope`/`knee_V`):
+> health 99.7 %, MCC 0.993, every soft fault ≥ 98 % (Zener leak 99 %).
 
 ## 1. Status of the "Selim et al., 2025" citation
 

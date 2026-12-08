@@ -38,16 +38,17 @@ By hand:
 3. Add a row to `labels.csv`. Use the Rr really connected and the zero-cal taken with the
    same firmware. Redo the zero-cal (no DUT) whenever the board or firmware changes.
 
-## What's here (2026-11-28)
+## What's here (2026-12-03)
 
-66 captures, all on the Case 1 board with C5/C6 = 100 pF, all at 1 kHz but one (50 Hz):
+68 captures, all on the Case 1 board, all at 1 kHz but one (50 Hz). C5/C6 = 100 pF, except the
+1 nF zero-cal of 2026-12-01 and the 1 nF + 47 kΩ capture of 2026-12-03 (C5/C6 = 1 nF):
 
 | health | n | what |
 |---|---|---|
-| `zero` | 3 | zero-cal captures (no DUT): `case1_frontend_1k`, `case1_frontend_mf`, and `_mf` with the GPIO32 reference |
+| `zero` | 4 | zero-cal captures (no DUT): `case1_frontend_1k`, `case1_frontend_mf`, `_mf` with the GPIO32 reference, and the same after C5/C6 → 1 nF |
 | `good` | 33 | 24 kit resistors 100 Ω – 300 kΩ (multimeter values in `reference`); 988 Ω and 2k‖2k (4 captures, one at 50 Hz); 0.1 µF ceramic (2); 1N4148 (1); LED (2) |
-| `faulty` | 19 | open (1), short (2), reversed 1N4148 (1), reversed LED (1); soft faults built from good parts: leaky C (4), high-ESR C (4), degraded diode (4), degraded LED (2) |
+| `faulty` | 20 | open (1), short (2), reversed 1N4148 (1), reversed LED (1); soft faults built from good parts: leaky C (4), high-ESR C (5: four 0.1 µF + R, one 1 nF + 47 kΩ at Rr 100k), degraded diode (4), degraded LED (2) |
 | `boundary` | 11 | not scored: soft faults between synth's good and faulty ranges (6); resistors outside the trained range, 10 Ω / 47 Ω / 470 kΩ / 1 MΩ (4); a 1 kΩ taken at Rr 10k (1) |
 
-All 52 scored verdicts are correct. The values and the soft-fault boundaries are tabled in
+All 53 scored verdicts are correct. The values and the soft-fault boundaries are tabled in
 `docs/CASE1_WIRING.md` ADC step 3. Still missing: inductors, Zeners and electrolytic capacitors.

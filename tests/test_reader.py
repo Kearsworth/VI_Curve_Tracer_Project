@@ -339,3 +339,28 @@ def test_phase_labels_aligned_to_node_a():
     assert np.max(np.abs(raw["i"] - i_exact)) < 0.03 * 5.0 / 2000.0
     off = reader.frontend_to_raw(reader.parse_capture(lines), Rr=1000.0, align_phase=False)
     assert np.allclose(off["v"], raw["v"]) and np.allclose(off["i"], raw["i"])   # V/I untouched
+
+
+def test_trapezoid_gain_follows_the_header():
+    # case1_frontend_mf reads node A at B's instant as the mean of the A conversions one ADC slot
+    # either side: a sine comes out scaled by cos(2*pi*f*dt) (2026-12-02: -0.40 % of |Z| at 1 kHz)
+    meta = {"vi_align": "trapezoid", "drive_freq_hz": 1000.0, "adc_us_per_conv": 10.0}
+    assert reader.trapezoid_gain(meta) == pytest.approx(np.cos(2 * np.pi * 0.01))
+    assert reader.trapezoid_gain({**meta, "vi_align": None}) == 1.0           # older sketches: nothing
+    assert reader.trapezoid_gain({"drive_freq_hz": 1000.0}) == 1.0
+    m = {}
+    reader._parse_meta("# drive_freq_hz=333.3333 vi_align=trapezoid adc_us_per_conv=10.0000 adc_read=dma_cali1", m)
+    assert m["vi_align"] == "trapezoid" and "adc_read" not in m and m["drive_freq_hz"] == pytest.approx(333.3333)
+
+
+def test_trapezoid_correction_restores_a_resistor():
+    # a 988 ohm DUT with Rr 1022 through a trapezoid-aligned 1 kHz capture reads ~0.40 % low uncorrected
+    import autorange
+    import os
+    path = os.path.join(os.path.dirname(__file__), "..", "hardware", "captures", "2026-11-27_mf1k_R988_auto.txt")
+    cap = reader.load_capture(path)
+    assert cap.meta.get("vi_align") == "trapezoid"
+    on = abs(autorange.lockin_z(reader.frontend_to_raw(cap, Rr=1022.0)))
+    cap.meta["vi_align"] = None
+    off = abs(autorange.lockin_z(reader.frontend_to_raw(cap, Rr=1022.0)))
+    assert on / off - 1 == pytest.approx(-(1 + 1022 / 988) * (np.cos(2 * np.pi * 0.01) - 1), abs=0.0005)

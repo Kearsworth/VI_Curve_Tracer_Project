@@ -136,7 +136,7 @@ Ordered roughly by priority. Check items off as they land.
       (Phase B).
 - [x] Measured `A`: `reader.frontend_to_raw` takes A from node A itself (half its 1st–99th
       percentile span). Amplitude leveling wasn't built: it is only needed if A leaves synth's
-      4–6 V band, and the board sits at ≈ 4.66 V.
+      4.3–5.0 V band (4–6 V until 2026-12-02), and the board sits at ≈ 4.66 V.
 - [x] Current from two matched channels, in the Case 1 form: the DUT sits between node A and
       node B with Rr from node B to GND, so V_DUT = V_A − V_B and I = V_B / Rr
       (`reader.FrontEnd.dut`), each channel with its own measured divider gain
@@ -147,8 +147,8 @@ Ordered roughly by priority. Check items off as they land.
 - [ ] **Retrain `synth.py` at A = 10 V — only if the drive is raised to ±10 V** (added
       2026-11-25). `calibrate.py` divides V by A, so a ~0.6 V diode knee lands at 0.6/5 = 0.12
       in training but 0.6/10 = 0.06 at ±10 V: a different normalised shape, i.e.
-      out-of-distribution. R, C, L scale with A and are unaffected. Since 2026-11-27 `synth.py`
-      draws A from 4–6 V for every component (Zener included), and the Case 1 firmware drives
+      out-of-distribution. R, C, L scale with A and are unaffected. `synth.py` draws A from
+      4.3–5.0 V for every component (4–6 V from 2026-11-27 to 12-02), and the Case 1 firmware drives
       A ≈ 4.66 V, so D/LED verdicts today are in distribution. If the amplitude goes up, add
       A = 10 to the training set, then rerun `pytest` (the accuracy-floor test retrains the
       models). Reasoning: `docs/BOM.md` §5.
@@ -212,9 +212,28 @@ Ordered roughly by priority. Check items off as they land.
       synthetic samples; `vi_ml/compare_models.py` prints train / CV / unseen accuracy (RF at
       300 per class: 99.5 / 97.3 / 97.3 %, a 2-point train gap as the literature warns, but no
       loss on unseen data).
-- [ ] Add features targeting soft faults: reverse-leakage slope, ESR tilt / loss tangent,
+- [x] Add features targeting soft faults: reverse-leakage slope, ESR tilt / loss tangent,
       diode knee sharpness. *Partly done 2026-11-27:* `off_slope` (reverse leakage) and
-      `on_res` (forward series R) in `features.py`; ESR tilt and knee sharpness still open.
+      `on_res` (forward series R) in `features.py`. *2026-12-02:* ESR tilt isn't needed — the
+      missed high-ESR C read as pure resistors where they were measured (synth audit below), and a
+      loss tangent is only a monotonic transform of `phaseVI`, which a Random Forest gains nothing
+      from. **Done 2026-12-02** with two fixes to existing features (still 14):
+      - `off_slope` redefined (found and built by Gemini 4 Neon, reviewed by Codex, integrated
+        by Claude). The old window let in the reverse Zener knee (+0.05 on every good Zener),
+        moved with node-B DC offset, and cut on the current axis, which flattened real leaks
+        (true 0.21 read 0.05). It now fits dI/dV between the two knees, found from the signature
+        on the voltage axis, with a 3-MAD trimmed line. Zener leak 85.5 → 99.0 % on the datasheet
+        Zener model below (92.0 → 99.5 % on the old one), good Zener 98.5 → 99.0 %.
+      - `knee_V` needs ≥ 20° of continuous conduction. It is the only feature that tells a good
+        LED from a reversed one, and one ADC spike in the wrong half used to flip its sign:
+        reversed LED 97.4–97.5 → 99.5–100 % on two unseen seeds.
+      - Codex reviewed the `off_slope` patch: 9 findings, 9 reproduced in a sandbox.
+        - Fixed: models trained with another `calibrate`/`features` are now refused
+          (`features.extractor_id()` in `meta.joblib`); the near-tie side flip on R/C/L; NaN
+          `symmetry` on an empty signature; the test's knee argument.
+        - Left as known risks until real Zeners are captured: a soft-knee bias (0.12 against
+          0.05), spike sensitivity on short Zener captures, and window jumps on C/L ellipses.
+          Details are in `docs/DESIGN.md` "Why 14 features".
 - [x] Add a confidence "review band" (e.g. predict_proba in 0.4–0.6 ⇒ flag for human
       review) to catch the low-confidence misses. **Done 2026-11-30:** `autorange.judge`
       answers REVIEW when p_faulty is in `verify.REVIEW_BAND` = 0.3–0.7, after the range rules
@@ -224,6 +243,116 @@ Ordered roughly by priority. Check items off as they land.
       of the errors. Real captures: none in the band, still 52/52. The other two-thirds of the
       errors are confident (missed high-ESR C all below 0.3), so the feature item above still
       matters. Comparison and reasoning: `docs/DESIGN.md` "Why the tester can answer REVIEW".
+- [x] **Audit synth against the board and the physics. Done 2026-12-02** (owner: "synth was
+      built for the demo; fix it properly"). Found by looking at what each missed part looks like
+      where the tester measures it:
+      - *Labels that no shape can show:* a fault was sized at the frequency of the good part, but
+        auto-range measures the faulty part elsewhere. All 23 missed high-ESR C (17–814 µF, ESR
+        110–207 Ω at 1 kHz) and all 10 missed high-DCR L read as pure resistors there; 14 of 18
+        missed shorted turns had Q 6.6–9, like a good L. Now `synth.visible_at` redraws a part
+        unless its label shows at its measuring frequency (good C tan δ ≤ 8 %, faulty ≥ 12 %; good L
+        Q ≥ 8, faulty ≤ 3; at least 15° from a resistor). Leaky C started at tan δ 8 %, against a
+        6 % good ceiling; now 12 %.
+      - *A bug:* the load-line Newton solver didn't converge for Schottky diodes with n ≈ 1 (up to
+        6 A from a ~5 mA circuit, ~15 % of Schottky signatures); now bisection.
+      - *Zener leak vs the datasheet:* 1N5221B–1N5227B allow 100 µA (2.4 V) … 15 µA (3.6 V) at
+        1 V, so the old "leak" of 10–20 kΩ was in spec. Good Zeners now leak up to that maximum;
+        faulty ones ≥ 3× it and ≥ 100 µA at 1 V (weaker leaks sit under the noise).
+      - *Board model, re-measured:* noise per point falls with the firmware's averaging
+        (sweep 2026-12-01: 9 → 1.7 counts from 1 kHz to 1 Hz ≈ √(9²/M + 1.7²); synth had 3–14 at
+        every frequency); cycles per capture as `autorange.cycles_for`; jitter in µs; V/I skew σ
+        0.75° → 0.5° (≤ 0.23° on R 988 at 1 Hz–1 kHz with 1 nF); A 4–6 → 4.3–5.0 V (board
+        4.62–4.66); labels' phase offset ±5° → ±1° (`reader.py` aligns them); drive harmonics
+        (8-bit DAC) and ADC nonlinearity, ~0.5 % per harmonic like the real C and R (synth had
+        none); DC offsets as wide as the real captures (node A |DC| up to 314 mV, synth had σ 28 mV).
+        The last two were why the real 100 nF capture `2026-11-27_mf1k_C100n_auto` reached p_faulty
+        0.39 mid-audit: its 0.2 V offset put `on_res` outside anything synth made.
+      - *Result* (`vi_ml/eval_synth.py`; the test set's labels changed too, so this is not only a
+        better model): health 98.4 → 99.6 %, MCC 0.965 → 0.991, good parts GOOD 99.1 → 99.8 %,
+        anomaly ROC-AUC 0.83 → 0.85; high-ESR C 90 → 99.5 %, leaky C 97 → 99.5 %, high-DCR L
+        95 → 100 %, shorted turns 91 → 100 %, degraded diode 97 → 100 %, Zener leak 89 → 92 %;
+        REVIEW holds 0.7 % of parts. Real captures 52/52, none in the review band (closest:
+        C100n_auto 0.14, LED + 220 Ω 0.87). Fed a worse board (skew 1°, noise 3–14 counts at every
+        frequency, A 4–6 V), good parts stay GOOD 99.1–99.4 %. `tests/test_synth.py` holds the
+        solver, label, cycle, noise and amplitude checks.
+      - *Left open:* "good" L stays Q ≥ 8 although cheap chokes are Q 2–8 at 1 kHz (decide with
+        real inductors); Zener leak (feature item above, since done).
+- [x] **Cross-model review of the audit. Done 2026-12-02.** Gemini 4 Carbon reviewed the
+      uncommitted audit: 12 findings, 10 confirmed by re-running. Fixed:
+      - *Oracle ranging:* synth picked F and Rr from the true Z at every frequency; the tester
+        reads 1 kHz and extrapolates. The ranging flow now lives once in `synth.tester_range`
+        and `hardware/autorange.main` runs the same function on the board:
+        1. 1 kHz probe;
+        2. `z_model` → `auto_range`;
+        3. a 1 Hz check if it looks like a short;
+        4. new: re-plan up to twice from a reading that landed outside |Z|/Rr 0.5–2.
+
+        Labels are now checked at the tester's own F. Of drawn high-ESR C, 31 % read as a
+        resistor there (12 % under the oracle) and are left out.
+      - *Re-plan, measured:* through the flow with noisy readings (`hardware/eval_flow.py`),
+        good C were GOOD 411/500 before the re-plan step (the reviewer's simulation, reproduced),
+        because a ≥ 3 µF C read at Rr 1k is 1–5 % of the signal. Same harness, 200 parts per class, without → with the re-plan step:
+        - good C GOOD 90.5 → 99.5 % (6.5 % → 0 mis-ranged);
+        - high-ESR C right 94.9 → 99.3 %;
+        - leaky C OUT_OF_RANGE 4.8 → 0 %.
+
+        Shorted-turn L whose inductance fell to a few mH stay OUT_OF_RANGE (17–23 %): below what
+        Rr 220 can judge at 1 kHz.
+      - *Zener model:* the reverse branch gave 1 nA at -Vz, so 1 mA sat 0.54–0.89 V past Vz and
+        real 2.4–2.7 V Zeners fell outside the training data. Now:
+        - |I| = 20 mA at -Vz (IZT of 1N5221B–1N5236B) and I(0) = 0;
+        - knee softness nVT 0.04–0.25 V (datasheet ZZK says real low-voltage knees are soft);
+        - IR max at 1 V from the datasheet table (the old formula was 17–23 % low at 2.7–3.0 V);
+        - the leak label set by the total reverse current at 1 V (knee tail plus parallel R):
+          good ≤ IR max, leak ≥ 3× and ≥ 100 µA.
+      - *Serial (`read_burst`):* every line of a command must be answered (a dropped `f` line
+        used to pass); a `# error` about junk flushed by the leading newline no longer aborts;
+        no resend while an answer is arriving; NUL junk glued to an answer is handled;
+        `capture` allows for a slow burst still running; `reopen` retries the port after the Rr
+        move.
+      - *Smaller:* ADC INL no longer adds a DC offset (zero at code 0); `visible_at` rejects
+        impossible Z; noise test now checks the middle frequency and a floor; stale numbers in
+        the docs.
+      - *Refuted:* "reopening the port can reset the ESP32 via RTS" (on this board it doesn't,
+        tested 2026-12-02).
+      - *Not a fix, stated instead:* 28.5 % of shorted-turn draws sit in the Q 3–8 band between
+        the good and faulty labels and are left out of training and of `eval_synth.py`, as are
+        Zener leaks between 1× and 3× IR max.
+      - *Result* (`vi_ml/eval_synth.py`, seed 1; seed 2 alike): health 99.7 %, MCC 0.993, good
+        parts GOOD 99.7 %, type 100 %, anomaly ROC-AUC 0.85. REVIEW holds 0.7 % of parts and
+        12 of the 21 errors (99.9 % right on the rest). Weakest: leaky C 98.2 %, degraded LED
+        98.0 %, good LED 99.0 %, high-ESR C 99.1 %. Real captures 52/52, none in the band (53/53
+        with the 1 nF + 47 kΩ capture from the 2026-12-03 board check of the new `auto`).
+      - *Board check of the new `auto`, 2026-12-03:*
+        - R 988 Ω started at Rr 100k: asked for the 1k jumper, then GOOD at 991.7 Ω;
+        - C 100 nF: GOOD, 100 nF;
+        - C 1 nF: GOOD, 1.07 nF at Rr 100k;
+        - 1 nF + 150 Ω: GOOD, correctly, since ESR/X_C is 0.001;
+        - 1 nF + 47 kΩ: FAULTY (p 0.998, now a labelled capture).
+
+        No timeouts across the jumper moves. Not exercised on the board: the re-plan step and
+        the 1 Hz check, which need a µF part.
+        pytest 263.
+- [x] **1 kHz value error. Done 2026-12-02** (Codex analysis, verified by re-running it). The
+      firmware aligns V and I by reading node A as the mean of the A conversions 10 µs either side
+      of B. That scales A's fundamental by cos(2πf·10 µs) and makes |Z| read
+      (1 + Rr/R)(cos − 1) low: −0.401 % predicted against −0.431 % measured on the 988 Ω resistor
+      at 1 kHz. `reader.frontend_to_raw` now undoes it from the header (`vi_align=trapezoid`,
+      `adc_us_per_conv`), and the resistor reads 987.7 Ω. At 333 Hz it explains only −0.045 % of
+      −0.70 %. The rest (6.4 Ω) is still open, moderately likely in the ADC input path. Bench
+      steps that separate it, and the MCP3208 plan, are in `docs/research/2026-12-02_adc_error.md`.
+- [ ] **333 Hz residual, then the MCP3208** (MCP3208-CI/P arrived 2026-12-02). Order in
+      `docs/research/2026-12-02_adc_error.md` §4:
+      1. With the stock firmware, feed GPIO34 and GPIO35 from the same divider output (P1, then
+         P2) and compare the 333 Hz reading. Recovery points at switching between unequal
+         inputs; no change points at static transfer or an upstream error.
+      2. Then wire the MCP3208:
+         - VDD and VREF at 3.3 V, so SPI goes straight to the ESP32: CLK GPIO18, DIN GPIO23,
+           DOUT GPIO19, CS GPIO27;
+         - CH0/CH1/CH2 from P1/P2/P_ref.
+
+         Its ~36 ksps at 3.3 V allows 50 points per cycle up to ~360 Hz, or 18 at 1 kHz. A/B are
+         one conversion slot apart and need aperture-aware fitting.
 - [ ] Consider a reference-comparison (RMS-distance) path to catch parametric value drift
       that the shape-only classifier can't.
 - [ ] (Later) Electrolytic / polarized capacitors: a ±5 V AC drive reverse-biases them, so

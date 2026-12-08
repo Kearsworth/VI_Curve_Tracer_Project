@@ -126,7 +126,8 @@ def main(save=True, verbose=True):
         joblib.dump(anomaly_if, os.path.join(MODEL_DIR, 'anomaly_if.joblib'))
         joblib.dump(dict(feature_names=features.FEATURE_NAMES,
                          components=synth.COMPONENTS,
-                         n_points=calibrate.N_POINTS),
+                         n_points=calibrate.N_POINTS,
+                         extractor=features.extractor_id()),
                     os.path.join(MODEL_DIR, 'meta.joblib'))
         if verbose:
             print("\n  เซฟโมเดลแล้วที่โฟลเดอร์ models/ : "

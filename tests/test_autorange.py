@@ -182,3 +182,144 @@ def test_range_rules_come_before_review(name, verdict, rng):
     out = _judge(name, _ml(0.5))
     assert (out["verdict"], out["range"]) == (verdict, rng), out["reason"]
 
+
+
+# ---- board I/O: a burst captured after the command, never one the PC still held ------------
+class _FakeBoard:
+    """Serial stand-in: `held` is what the PC still has from before the command; the board
+    answers each command line with `# ok`, then sends `fresh`. The first `deaf` writes get lost
+    (a board that was just reset is still booting)."""
+
+    def __init__(self, held, fresh, deaf=0):
+        self.buf, self.fresh, self.deaf, self.writes = bytearray(held), fresh, deaf, []
+
+    @property
+    def in_waiting(self):
+        return len(self.buf)
+
+    def read(self, n):
+        if not self.buf:
+            import time
+            time.sleep(0.01)
+        out = bytes(self.buf[:n])
+        del self.buf[:n]
+        return out
+
+    def reset_input_buffer(self):
+        self.buf.clear()
+
+    def write(self, data):
+        self.writes.append(data)
+        if len(self.writes) <= self.deaf:
+            return
+        for cmd in data.decode().split("\n"):
+            if cmd:
+                self.buf += f"# ok cmd='{cmd}' freq_hz=1000.0000 decim=1 burst_cycles=32\n".encode()
+        self.buf += self.fresh
+
+
+def _burst(counts):
+    return (f"# drive_freq_hz=1000.0000 burst_cycles=32\n0,0,0.0000,{counts},{counts}\n"
+            f"# burst=1 lines=1 cycles=32\n").encode()
+
+
+def test_burst_held_from_before_the_command_is_skipped():
+    # 2026-12-02: after the Rr move the PC held junk and old data; only what follows `# ok` counts
+    board = _FakeBoard(b"\0" * 500 + _burst(111), _burst(222))
+    lines = autorange.read_burst(board, 1000.0, timeout=3, command="\nf 1000\nn 32\n")
+    assert "0,0,0.0000,222,222" in lines and "0,0,0.0000,111,111" not in lines
+
+
+def test_command_is_sent_again_until_the_board_answers():
+    board = _FakeBoard(b"", _burst(222), deaf=1)
+    lines = autorange.read_burst(board, 1000.0, timeout=4, command="\nf 1000\nn 32\n")
+    assert "0,0,0.0000,222,222" in lines and len(board.writes) == 2
+
+
+def test_without_a_command_the_first_matching_burst_is_taken():
+    # collect.py and freq_sweep.py read follow-up bursts this way
+    board = _FakeBoard(_burst(111), b"")
+    assert "0,0,0.0000,111,111" in autorange.read_burst(board, 1000.0, timeout=2)
+
+
+class _TimedBoard(_FakeBoard):
+    """_FakeBoard whose answer arrives later and in pieces: `script(cmd_text)` gives a list of
+    (seconds after the write, bytes) for each write (2026-12-02 review: answers never arrive
+    inside write() on a real port)."""
+
+    def __init__(self, script):
+        super().__init__(b"", b"")
+        self.script, self.queue = script, []
+
+    def _release(self):
+        import time
+        now = time.monotonic()
+        while self.queue and self.queue[0][0] <= now:
+            self.buf += self.queue.pop(0)[1]
+
+    @property
+    def in_waiting(self):
+        self._release()
+        return len(self.buf)
+
+    def read(self, n):
+        self._release()
+        return super().read(n)
+
+    def write(self, data):
+        import time
+        self.writes.append(data)
+        t0 = time.monotonic()
+        self.queue += [(t0 + dt, b) for dt, b in self.script(data.decode(), len(self.writes))]
+        self.queue.sort(key=lambda q: q[0])
+
+
+def _ok(cmd):
+    return f"# ok cmd='{cmd}' freq_hz=1000.0000 decim=1 burst_cycles=32\n".encode()
+
+
+def test_junk_error_flushed_by_the_leading_newline_is_not_fatal():
+    # the leading "\n" of a command pushes out junk the board held; it answers `# error` about it
+    def script(cmd, k):
+        return [(0.05, b"# error unknown command 'x' (use: f <hz> | n <cycles> | ?)\n" + _ok("f 1000")
+                 + _ok("n 32") + _burst(222))]
+    lines = autorange.read_burst(_TimedBoard(script), 1000.0, timeout=3, command="\nf 1000\nn 32\n")
+    assert "0,0,0.0000,222,222" in lines
+
+
+def test_an_error_about_our_own_line_is_raised():
+    def script(cmd, k):
+        return [(0.05, b"# error unknown command 'q 5' (use: f <hz> | n <cycles> | ?)\n")]
+    with pytest.raises(RuntimeError):
+        autorange.read_burst(_TimedBoard(script), 1000.0, timeout=3, command="\nq 5\n")
+
+
+def test_every_line_of_the_command_must_be_answered():
+    # booting board lost `f 1` but answered `n 4`: the old code took that as done and waited at
+    # the wrong frequency until it timed out
+    def script(cmd, k):
+        if k == 1:
+            return [(0.05, _ok("n 4") + _burst(111))]
+        return [(0.05, _ok("f 1") + _ok("n 4")),
+                (0.1, b"# drive_freq_hz=1.0000 burst_cycles=4\n0,0,0.0000,333,333\n# burst=1 lines=1 cycles=4\n")]
+    board = _TimedBoard(script)
+    lines = autorange.read_burst(board, 1.0, timeout=4, command="\nf 1\nn 4\n")
+    assert "0,0,0.0000,333,333" in lines and len(board.writes) == 2
+
+
+def test_no_second_command_while_the_answer_is_arriving():
+    # the answer starts just before the 1 s resend and ends just after: sending again would make
+    # the board settle again (up to 2 s at 1 Hz)
+    def script(cmd, k):
+        return [(0.97, b"# o"), (1.0, b"k cmd='f 1000'"), (1.03, b" freq_hz=1000.0000\n" + _ok("n 32")),
+                (1.1, _burst(222))]
+    board = _TimedBoard(script)
+    lines = autorange.read_burst(board, 1000.0, timeout=4, command="\nf 1000\nn 32\n")
+    assert "0,0,0.0000,222,222" in lines and len(board.writes) == 1
+
+
+def test_junk_without_a_newline_does_not_hold_the_command_back():
+    # 2026-12-02: a reopened port gave ~24 kB of NULs; the answer then arrives glued to them
+    board = _FakeBoard(b"\0" * 24000, _burst(222))
+    lines = autorange.read_burst(board, 1000.0, timeout=3, command="\nf 1000\nn 32\n")
+    assert "0,0,0.0000,222,222" in lines and len(board.writes) == 1
