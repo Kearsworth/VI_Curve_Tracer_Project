@@ -45,7 +45,7 @@ arduino-cli upload  --fqbn esp32:esp32:esp32doit-devkit-v1 -p <port> firmware/es
 - **Serial commands:** `f <hz>` (snapped to 1000/M Hz), `n <cycles>` (1–32 per burst), `?`. Each
   is answered with `# ok ...`; a reset goes back to 1 kHz and 32 cycles.
 - **Drive constants:** `DAC_CENTER = 132`, `DAC_AMPLITUDE_COUNTS = 63` → A ≈ 4.66 V at node A,
-  inside synth's 4–6 V. The LUT is inverted because channel A inverts.
+  inside synth's 4.3–5.0 V. The LUT is inverted because channel A inverts.
 - **PC side:** `hardware/reader.py --frontend --rr <ohm>` (one capture), `hardware/autorange.py`
   (frequency + Rr per part, and the final answer), `hardware/collect.py` (batch capture).
 

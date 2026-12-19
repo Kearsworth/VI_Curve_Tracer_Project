@@ -28,12 +28,15 @@ form; Phase B (real data) is under way.**
   ADC by DMA; drive 1 kHz … 1 Hz (`f <hz>`), 50 points per cycle, A ≈ 4.66 V. After each burst it
   reads a GPIO32 offset reference that `reader.py` uses to cancel ADC offset drift.
 - **PC: `hardware/reader.py` → the unchanged ML pipeline.** `hardware/autorange.py` picks frequency
-  and Rr with `synth.tester_range`, the same function synth trains with:
-  1. a 1 kHz probe;
+  and Rr with `synth.tester_range`, the same function synth trains with (`autorange.auto_flow`):
+  1. a 1 kHz probe, taken again at Rr 1k (where synth starts) unless it reads clean and in range
+     where the jumper was left;
   2. extrapolate, then plan;
   3. a 1 Hz check if it looks like a short;
   4. re-plan from a reading outside |Z|/Rr 0.5–2.
 
+  A diode/LED/Zener, at the probe or on the way, is measured at 1 kHz with Rr 1k (harmonics seen
+  only in a small current, |Z|/Rr above 4, must show again there, or the part is ranged).
   Then `autorange.judge` gives the final answer: the model's verdict, FAULTY for open/short,
   OUT_OF_RANGE when |Z|/Rr is outside 0.25–4, or REVIEW when the model's p_faulty is 0.3–0.7
   (since 2026-11-30; 0.7 % of unseen synthetic parts).
@@ -41,8 +44,11 @@ form; Phase B (real data) is under way.**
   R/C/L/D/LED/Zener, the tester's own ranging flow, measured board imperfections, 14 features.
 - **Synthetic results:** on 7,200 unseen synthetic samples (`python3 vi_ml/eval_synth.py`):
   health 99.7 % (good called GOOD 99.7 %), type 100 % on good parts, anomaly ROC-AUC 0.85.
-- **End to end:** through the ranging flow with noisy readings (`python3 hardware/eval_flow.py`),
-  good R/C/L are GOOD 99–100 %.
+- **End to end:** through the ranging flow with noisy readings (`python3 hardware/eval_flow.py`,
+  which runs `autorange.auto_flow`, the board's own code), good R/C/L are GOOD 99.5–100 % from any
+  starting jumper position. Diodes, LEDs and Zeners (`--only nonlinear`) all end at 1 kHz with
+  Rr 1k from any start: right 95.5–100 % per class, at most 1 % wrong, the rest REVIEW (since
+  2026-12-10).
 - **Audit:** synth was audited, then cross-reviewed by Gemini, on 2026-12-02 (`docs/ROADMAP.md`
   Phase C):
   - every label is visible where the tester measures;
@@ -51,7 +57,8 @@ form; Phase B (real data) is under way.**
   - `off_slope` and `knee_V` are fixed.
 - **Real data: `python3 hardware/eval_real.py` → 53/53** (24 kit resistors 100 Ω–300 kΩ, C,
   diode, LED; open, short, reversed, graded soft faults; 1 nF + 47 kΩ from the 2026-12-03 board check). Lock-in values are within ±1.5 % of a
-  multimeter.
+  multimeter. These captures are a **development set**: synth's board model was tuned on them, so
+  53/53 is not a held-out result (95 % interval 93–100 %). The held-out plan is `docs/PLAN.md` §8.
 - **Open:**
   - Values read −0.65 % at 333 Hz. The 1 kHz error was the firmware's trapezoid alignment, and
     `reader.py` undoes it now; the 333 Hz cause is in `docs/research/2026-12-02_adc_error.md`.
@@ -105,8 +112,11 @@ tests/            pytest tests that encode the invariants (run these after chang
 hardware/         PC side of the board: reader.py (serial frames → raw dict, zero-cal, drift
                   correction), autorange.py (frequency + Rr per part; judge() = final answer),
                   collect.py (guided batch capture), eval_real.py (model on the labelled real
-                  captures), eval_flow.py (R/C/L through the ranging flow with noisy readings), plot_real_signatures.py (README figure), demo_replay.py (steps
+                  captures), eval_flow.py (every part type through the ranging flow with noisy readings), plot_real_signatures.py (README figure), demo_replay.py (steps
                   through the real captures with the full pipeline: the demo without the board),
+                  same_pin.py + drift_run.py (the next bench tests, docs/NEXT_BOARD_SESSION.md),
+                  heldout.py (freeze the tester, capture the held-out parts blind, score them:
+                  docs/PLAN.md section 8),
                   demo_r.py, adc_check.py, and the two-board-era live demos
   captures/       labelled real Case 1 captures + labels.csv (also run by
                   tests/test_real_captures.py; how to add one: captures/README.md)
@@ -129,6 +139,7 @@ docs/             DESIGN.md (the "why"), DATA_CONTRACT.md (formats), ROADMAP.md 
 ```bash
 cd vi_ml
 pip install -r ../requirements.txt          # numpy scipy scikit-learn joblib matplotlib pytest pyserial
+                                            # (exact versions of CI and the board: ../requirements-lock.txt)
 python3 demo.py                             # train + test end-to-end (prints accuracy)
 python3 train.py                            # train and save models/*.joblib
 python3 verify.py                           # inference demo on fresh samples
@@ -138,7 +149,7 @@ pytest -q                                   # run the invariant tests (do this a
 python3 hardware/eval_real.py               # the model on the labelled real captures
 python3 hardware/demo_replay.py             # step through real captures: the tester without the board
 python3 vi_ml/eval_synth.py                 # synthetic numbers on an unseen set (~1 min)
-python3 hardware/eval_flow.py               # R/C/L end to end through the tester's ranging (~3 min)
+python3 hardware/eval_flow.py               # every part type end to end through the tester's ranging (~4 min)
 ```
 
 ## 6. Key design decisions — DO NOT silently undo these
@@ -180,6 +191,8 @@ why and ask first. (Full reasoning in `docs/DESIGN.md`.)
 
 - The model is trained on **synthetic data only**. The real check is 53 labelled captures (all
   right): too few to compare with the synthetic numbers, and soft faults only at a few strengths.
+  They are also a development set (synth's board model was tuned on them, 52 of 53 on the
+  100 pF board, all but one at 1 kHz); a frozen model on a held-out set is planned (`docs/PLAN.md`).
 - **Weakest classes** (synthetic, `vi_ml/eval_synth.py`, seeds 1–2): degraded LED 98–98.5 %,
   leaky C 98.2–99.5 %, good LED 97.8–99 % (blue/white LEDs near the drive amplitude), high-ESR C
   99.1–100 %; Zener leak 99–99.5 %; hard faults 100 %.
@@ -191,6 +204,9 @@ why and ask first. (Full reasoning in `docs/DESIGN.md`.)
     leak 1–3× IR max) that the per-fault numbers don't cover.
   - End to end (`hardware/eval_flow.py`), shorted-turn L whose inductance drops to a few mH
     answer OUT_OF_RANGE (17–23 %).
+  - A good C of about 10–47 µF is answered wrong 1–2.5 % of the time on synth's board model: the
+    1 Hz check at Rr 220 reads its angle 2–6° off and the plan goes back to 1 kHz (`docs/DESIGN.md`,
+    2026-12-10 review). Measure a real 10 µF at 1 Hz before changing the ranging.
 - **Zener is modelled from the 1N5221B–1N5228B datasheet:** Vz at IZT 20 mA, soft knees as ZZK
   allows, leakage against the IR max table. No real Zener has been captured yet.
   On the softest good knees, `off_slope` still keeps some knee points (0.12 against a true 0.05;
@@ -202,9 +218,9 @@ why and ask first. (Full reasoning in `docs/DESIGN.md`.)
   electrolytics can reach DF 10–20 %, which this synth would call high-ESR — ESR limits really
   depend on the capacitor type (needs the reference/type path). "Good" L needs Q ≥ 8, but cheap
   chokes can be Q 2–8 at 1 kHz: untrained, waiting for real inductors (`docs/NEXT_BOARD_SESSION.md` §2).
-- **Measuring range:** the model judges |Z|/Rr from 0.25 to 4 with Rr 221 Ω … 101 kΩ, so
+- **Measuring range:** the model judges |Z|/Rr from 0.25 to 4 with Rr 217.6 Ω … 101 kΩ, so
   resistive parts from ~55 Ω to ~400 kΩ (trained on 100 Ω–300 kΩ); outside that the tester
-  answers OUT_OF_RANGE. The Rr jumper is moved by hand when autorange asks.
+  answers OUT_OF_RANGE (FAULTY open above 10 MΩ). The Rr jumper is moved by hand when autorange asks.
 - **Drive amplitude:** synth trains A = 4.3–5.0 V and the firmware drives ≈ 4.66 V. At ±10 V the
   diode/LED/Zener knees fall outside the training data (`docs/BOM.md` §5). Electrolytic C can't
   be tested yet: the AC drive reverse-biases it (needs a DC bias or a low amplitude).
@@ -228,11 +244,17 @@ why and ask first. (Full reasoning in `docs/DESIGN.md`.)
 
 ## 9. What we're working on next (docs/ROADMAP.md is the real list — this is a pointer, not a copy)
 
+`docs/PLAN.md` puts the rest in order (Thai): what "done" means, the owner's decisions, the
+parts to order, the model freeze and the held-out test. The next bench session is
+`docs/NEXT_BOARD_SESSION.md` (items 2 and 3 below; the board page has `drift` and `samepin`).
+
 1. More real data (Phase B): inductors and Zeners; an electrolytic needs a DC bias or a low
    drive first.
 2. A long run of the GPIO32 drift correction (tens of minutes, a power cycle).
 3. The 333 Hz value error, then the MCP3208 (arrived 2026-12-02). The bench steps are in
-   `docs/research/2026-12-02_adc_error.md`.
+   `docs/research/2026-12-02_adc_error.md`. What the trained model needs from the board, and from
+   an MCP3208 (slot correction, more than 18 phases per cycle), is in
+   `docs/research/2026-12-10_board_tolerance.md`.
 4. UI (not designed yet — will plan later).
 
 ## 10. Pointers
@@ -248,10 +270,16 @@ why and ask first. (Full reasoning in `docs/DESIGN.md`.)
 - `docs/DESIGN.md` — the reasoning behind every decision above (why 360, why RF, etc.).
 - `docs/DATA_CONTRACT.md` — exact input/output formats (raw dict, signature, features, verdict, serial frame).
 - `docs/ROADMAP.md` — concrete next tasks.
+- `docs/PLAN.md` — the plan to the end of the project; `docs/NEXT_BOARD_SESSION.md` — the next
+  bench session step by step (Thai, by node name).
+- `docs/RUN_ON_WINDOWS.md` — the board from a fresh clone on Windows, with no tmux and no `tools/`
+  (Thai): setup, the zero-cal to copy, `autorange.py` per part, troubleshooting.
 - `docs/WORKING_WITH_CLAUDE.md` — how to drive Claude Code effectively on this project.
 - `docs/LITERATURE.md` — external literature check on the model-choice and soft-fault
   claims in DESIGN.md, plus how our pipeline's flow compares to closely related published
   work. Read this before changing `train.py`'s classifier stack or `verify.py`'s
   evaluation, or before citing "Selim et al., 2025" as settled. §7 covers the V-I
   loop/Lissajous-feature-engineering choice specifically (separate from the §1-3
-  classifier-choice check) — read it before changing `features.py`'s feature set.
+  classifier-choice check) — read it before changing `features.py`'s feature set. §8 checks
+  the real-data evaluation plan (development set, model freeze, held-out parts, intervals)
+  against similar work, and summarises the 2024 V-I curves paper (read; related work only).

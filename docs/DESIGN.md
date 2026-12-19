@@ -169,6 +169,36 @@ lower), against 12 % when synth ranged with the true Z. The re-plan step was add
 Rr 1k a ≥ 3 µF part is 1–5 % of the signal, so its 1 kHz angle can be far off and so can the plan
 built on it. `hardware/eval_flow.py` runs the flow with noisy readings end to end.
 
+Synth's flow starts at Rr 1k; the board starts wherever the last part left the jumper. Read there,
+a reading can be noise (a 193 Ω resistor at Rr 101k read ~500 Ω, the plan stopped at Rr 1k and the
+answer was OUT_OF_RANGE: 10 of 120 good R) or hide a Zener (at Rr 10k–100k its current can be
+nearly sinusoidal: 69 of 150 good Zeners were ranged as resistors and 67 judged wrong; review of
+the real-data path, 2026-12-09). So `autorange.auto_flow` takes a first reading away from Rr 1k
+only if it lands in |Z|/Rr 0.5–2 with harmonics ≤ 0.05 (R/C/L read ≤ 0.028 there, Zeners ≥ 0.138),
+and otherwise asks for Rr 1k and probes again; any capture on the way that shows a diode/LED/Zener
+sends the part to 1 kHz with Rr 1k. With synth's board model every diode, LED and Zener now ends
+there from any start (`eval_flow.py`: 1,800 per start, 2026-12-10), and good R/C/L read the same
+from any start (`eval_flow.py --start`). The cost is a jumper move when the
+last part left the jumper elsewhere and the new one doesn't read clean there. At Rr 1k a good
+R/C/L read at |Z|/Rr 30–100 looks nonlinear once in 619, above 100 once in 163 (none of 2,683
+below 4; the node B signal is then a few counts). Such a part used to be measured at Rr 1k and
+answered OUT_OF_RANGE without being ranged. Since 2026-12-10 (cross-family review) harmonics seen
+only in a small current (|Z|/Rr above 4, `RATIO_HI`) must show again in the burst judged at 1 kHz
+with Rr 1k, or the part is ranged as an R/C/L from there; harmonics seen with a real current are
+believed at once, because a soft Zener knee reads either side of `NONLINEAR_THD` from burst to burst.
+With it, good R/C/L read GOOD 99.5–100 % from every start (98.5–100 % before), and the 5,400
+diodes, LEDs and Zeners of `eval_flow.py --only nonlinear` (three starts) get the same verdicts,
+part for part, as before.
+
+What remains, on synth's board model: a good C of about 10–47 µF is answered wrong 1–2.5 % of the
+time (500 runs at 10 µF: 2 FAULTY "short", 1 OUT_OF_RANGE; 200 at 22 µF: 5; at 47 µF: 2). The
+1 kHz readings at Rr 1k and 220 are a few % of the signal, so the flow checks 1 Hz at Rr 220,
+where |Z|/Rr is 15–70 and the angle reads 2–6° off. `synth.z_model` takes that real part for a
+series ESR of hundreds of ohms, which dominates at 1 kHz, so the plan goes back to 1 kHz, where
+the cached reading is a few ohms that look resistive and stop the re-plan. 4.7 µF and 100–470 µF
+read right. Fixing it touches the ranging synth trains with, or costs jumper moves; measure a real
+10 µF at 1 Hz with Rr 220 first (`docs/ROADMAP.md`).
+
 The labels leave gaps on purpose, and what falls in them is out of training and out of
 `vi_ml/eval_synth.py`:
 - a C with tan δ 8–12 %;

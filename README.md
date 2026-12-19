@@ -100,11 +100,11 @@ reasoning are in [`docs/BOM.md`](docs/BOM.md).
 
 | | |
 |---|---|
-| **Real captures** (`hardware/captures/`) | 53/53 verdicts correct (33 good, 20 faulty). Good: 24 kit resistors 100 Ω – 300 kΩ plus 988 Ω and 2k‖2k (28 captures), 0.1 µF ceramic, 1N4148, LED. Faulty: open, short, reversed diode, reversed LED, leaky C, high-ESR C, degraded diode and LED, built at several severities; 1 nF + 47 kΩ (high ESR, auto-ranged to Rr 100k) |
+| **Real captures** (`hardware/captures/`) | 53/53 verdicts correct (33 good, 20 faulty). This is a development set, not a held-out test: synth's board model was tuned on these captures. With 53 parts all right, the 95 % interval of the accuracy is 93–100 % (good 90–100 %, faulty 84–100 %); a held-out set is planned ([`docs/PLAN.md`](docs/PLAN.md)). Good: 24 kit resistors 100 Ω – 300 kΩ plus 988 Ω and 2k‖2k (28 captures), 0.1 µF ceramic, 1N4148, LED. Faulty: open, short, reversed diode, reversed LED, leaky C, high-ESR C, degraded diode and LED, built at several severities; 1 nF + 47 kΩ (high ESR, auto-ranged to Rr 100k) |
 | **Measuring known parts** | 24 resistors of a 1 % kit, 100 Ω – 300 kΩ, auto-ranged: within ±1.5 % of a multimeter. 0.1 µF ceramic → 97–101 nF |
 | **Outside the range** | Good 10 Ω, 47 Ω, 470 kΩ and 1 MΩ resistors → OUT_OF_RANGE with the measured value. Open and short → FAULTY |
 | **Synthetic set the model never saw** (any value, measured board noise: `python3 vi_ml/eval_synth.py`) | health 99.7 % (good parts called GOOD 99.7 %), type 100 % on good parts, anomaly ROC-AUC 0.85. REVIEW band 0.3–0.7: 0.7 % of parts, 99.9 % right on the rest |
-| **End to end through the tester's ranging** (noisy readings at every step: `python3 hardware/eval_flow.py`) | good R, C, L called GOOD 99–100 %; high-ESR C, high-DCR L 99–100 % FAULTY, leaky C 93 % (7 % REVIEW) |
+| **End to end through the tester's ranging** (noisy readings at every step: `python3 hardware/eval_flow.py`) | good R, C, L called GOOD 99.5 %; high-ESR C 98.6 % and high-DCR L 100 % FAULTY, leaky C 92 % (7 % REVIEW). Started from the jumper's other positions (`--start 220` / `100000`): good R, C, L 99.5–100 %. Diodes, LEDs and Zeners (`--only nonlinear`) end at 1 kHz with Rr 1k from any start: right 95.5–100 % per class, at most 1 % wrong, the rest REVIEW |
 
 Still open:
 - The weakest classes on synthetic data are degraded LED and leaky C (~98 %); every soft fault
@@ -123,13 +123,13 @@ The live task list is in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 No hardware needed:
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.txt    # or requirements-lock.txt: the exact versions CI and the board use
 cd vi_ml && python3 demo.py        # train + save the models, try a few samples
-cd .. && pytest -q                 # invariant tests (263)
+cd .. && pytest -q                 # invariant tests (347)
 python3 hardware/eval_real.py      # the model on the labelled real captures
 python3 hardware/demo_replay.py    # step through the real captures: the tester's screen, no board
 python3 vi_ml/eval_synth.py        # the synthetic numbers above (~1 min)
-python3 hardware/eval_flow.py      # R/C/L end to end through the tester's ranging (~3 min)
+python3 hardware/eval_flow.py      # every part type end to end through the tester's ranging (~4 min)
 ```
 
 With the board:
@@ -145,6 +145,9 @@ The zero-cal and the full bring-up are described in [`docs/CASE1_WIRING.md`](doc
 `autorange.py` and `collect.py` read the zero-cal (a capture with no DUT) from `--zero FILE`,
 or by default from `tools/zero_capture.txt` in the authors' local workspace, which isn't in this
 repo. Without one, `autorange.py` runs without the offset correction and `collect.py` stops.
+This board's zero-cal is `hardware/captures/2026-12-01_mf1k_zero_ref_noDUT_1nF.txt`: copy it to
+`tools/zero_capture.txt`. From a fresh clone on Windows, with no tmux and no `tools/` folder, the
+steps are in [`docs/RUN_ON_WINDOWS.md`](docs/RUN_ON_WINDOWS.md) (Thai).
 
 ## Repository layout
 
