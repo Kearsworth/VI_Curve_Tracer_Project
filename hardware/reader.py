@@ -109,7 +109,11 @@ def trapezoid_gain(meta):
     slot (adc_us_per_conv) either side, which scales a sine by cos(2*pi*f*dt); averaging M pairs
     acts on both channels alike. 2026-12-02 (Codex, on the 1 nF sweep): that predicts |Z| of the
     988 ohm resistor -0.401 % low at 1 kHz against -0.431 % measured; undone it reads 987.7 ohm.
-    It explains only -0.045 % of the -0.70 % at 333 Hz."""
+    It explains only -0.045 % of the -0.70 % at 333 Hz.
+    case1_frontend_1k's vi_align=interp also averages the A conversions either side of B, so in
+    theory it loses the same 0.4 % (2026-12-09 review). It is left out: that firmware's own 988 ohm
+    capture (100 pF era) reads 988.8 ohm without it, and would read ~992.8 with it; what offsets it
+    there was never separated, and the sketch is a fallback, not in use."""
     f, dt = meta.get("drive_freq_hz"), meta.get("adc_us_per_conv")
     if meta.get("vi_align") != "trapezoid" or not f or not dt:
         return 1.0
@@ -130,6 +134,20 @@ def _parse_row(line):
     return idx, t_us, phase, v, i
 
 
+def _rows_freq(rows):
+    """The drive frequency (Hz) parsed rows show by themselves: the phase label's advance over t_us
+    between neighbouring rows, median over the pairs (a lost row or a wrap doesn't move it).
+    None with too few rows."""
+    if len(rows) < 3:
+        return None
+    a = np.array(rows, float)
+    dt, dph = np.diff(a[:, 1]) * 1e-6, np.mod(np.diff(a[:, 2]), 2 * np.pi)
+    ok = (dt > 0) & (dph > 0)
+    if ok.sum() < 2:
+        return None
+    return float(np.median(dph[ok] / dt[ok]) / (2 * np.pi))
+
+
 def parse_capture(lines, max_cycles=None):
     """
     Parse serial lines into a Capture. Comment lines (#) feed `meta`; the CSV header and any
@@ -140,7 +158,10 @@ def parse_capture(lines, max_cycles=None):
     Rows whose index is not ahead of the previous row's are dropped (`n_dup_lines`): when the
     PC reads too slowly the CP2102's buffer overflows and old 64-byte USB packets come through
     again (seen 2026-11-27). Lost rows (index jumps forward) are kept. A meta or header line,
-    or 50 "stale" rows in a row, starts a new stream (the board was reset).
+    or 50 "stale" rows in a row, starts a new stream (the board was reset): the index check starts
+    over, and the rows of every stream are kept, phase-labelled, with `meta` from the last one.
+    That is fine for repeats of one setting (12 saved captures hold two streams at 1 kHz) and
+    wrong for bursts at different settings, so streams at different drive frequencies are refused.
     """
     cap = Capture()
     rows, wraps, last_phase = [], 0, None
@@ -155,9 +176,23 @@ def parse_capture(lines, max_cycles=None):
             last_idx = None
             continue
         if line.startswith("#"):
-            _parse_meta(line, cap.meta)
             if "drive_freq_hz=" in line:
                 last_idx = None
+                before = cap.meta.get("drive_freq_hz")
+                _parse_meta(line, cap.meta)
+                now = cap.meta.get("drive_freq_hz")
+                if rows and not before and now:
+                    # rows from a stream opened mid-burst carry no frequency: their own timing does
+                    # (2026-12-10 review: 100 Hz rows were merged into a 1 kHz burst)
+                    seen = _rows_freq(rows)
+                    if seen is not None and abs(seen - now) > 0.02 * now:
+                        raise ValueError(f"rows at about {seen:.4g} Hz before a burst announced at {now:g} Hz: "
+                                         "pass one burst")
+                if rows and before and now and abs(now - before) > 1e-6 * before:
+                    raise ValueError(f"bursts at {before:g} Hz and {now:g} Hz in one capture: pass one burst "
+                                     "(2026-12-09 review: the rows would mix, labelled with the last setting)")
+            else:
+                _parse_meta(line, cap.meta)
             if line.startswith("# burst=") and "ref_counts=" in line:
                 try:
                     refs.append(float(line.split("ref_counts=")[1].split()[0]))
@@ -385,6 +420,9 @@ def frontend_to_raw(cap, Rr=None, A=None, cal_a=None, cal_b=None, fe=None, align
     return {"v": v, "i": i, "phase": phase, "A": float(A), "Rr": float(Rr)}
 
 
+MAX_REF_DRIFT_COUNTS = 150     # ~1.4 V at a node: far beyond any offset drift seen, short of a floating pin
+
+
 def ref_corrected(cap, cal_a, cal_b):
     """
     (cal_a, cal_b, drift) with the offset drift since the zero capture added to both channels.
@@ -392,11 +430,23 @@ def ref_corrected(cap, cal_a, cal_b):
     (2026-11-27; likely the ESP32 3V3 that feeds every divider — the ADC reads against its own
     reference, so it isn't ratiometric). case1_frontend_mf reads a third, identical divider
     whose input sits at GND (GPIO32) after every burst; its move since the zero capture is the
-    channels' move. No-op (drift None) unless both the capture and the zero cal carry a reading.
+    channels' move. No-op (drift None) unless both the capture and the zero cal carry a reading
+    (a warning when only one does). A move over MAX_REF_DRIFT_COUNTS is refused: the offsets
+    have moved 27 counts at most (0.25 V at a node), and a GPIO32 left floating would shift both
+    nodes by volts (2026-12-09 review).
     """
-    if cap.ref_counts is None or cal_a is None or cal_b is None or cal_a.ref_counts is None:
+    if cal_a is None or cal_b is None:
+        return cal_a, cal_b, None
+    if (cap.ref_counts is None) != (cal_a.ref_counts is None):
+        import warnings
+        warnings.warn("only one of the capture and the zero-cal has the GPIO32 reference reading: no drift "
+                      "correction (take both with case1_frontend_mf)", stacklevel=2)
+    if cap.ref_counts is None or cal_a.ref_counts is None:
         return cal_a, cal_b, None
     d = cap.ref_counts - cal_a.ref_counts
+    if abs(d) > MAX_REF_DRIFT_COUNTS:
+        raise ValueError(f"the GPIO32 reference moved {d:+.0f} counts since the zero-cal ({cal_a.ref_counts:.0f} -> "
+                         f"{cap.ref_counts:.0f}): check its divider wiring, then take a new zero-cal")
     return (replace(cal_a, offset_counts=cal_a.offset_counts + d),
             replace(cal_b, offset_counts=cal_b.offset_counts + d), float(d))
 
@@ -473,7 +523,19 @@ def read_capture(port, baud=BAUD, n_cycles=4, timeout_s=15.0, frontend=False, **
 
     with serial.Serial(port, baud, timeout=1.0) as ser:
         reset_board(ser)
-        cap = parse_capture(_serial_lines(ser, time.monotonic() + timeout_s), max_cycles=n_cycles)
+        lines = _serial_lines(ser, time.monotonic() + timeout_s)
+        cap = parse_capture(lines, max_cycles=n_cycles)
+        if cap.ref_counts is None and "ref_gpio" in cap.meta:
+            # case1_frontend_mf reads its offset reference after the burst; stopping at n_cycles
+            # left it unread and the drift correction off (2026-12-09 review): wait for it
+            for line in lines:
+                line = line.decode("ascii", errors="replace").strip()
+                if line.startswith("# burst=") and "ref_counts=" in line:
+                    try:
+                        cap.ref_counts = float(line.split("ref_counts=")[1].split()[0])
+                    except (IndexError, ValueError):
+                        pass
+                    break
     return frontend_to_raw(cap, **raw_kwargs) if frontend else capture_to_raw(cap, **raw_kwargs)
 
 
@@ -537,6 +599,9 @@ def main(argv=None):
             import autorange
             final = autorange.judge(raw, ml)
             print(f"=> {final['verdict']} ({final['range']}): {final['reason']}")
+            note = autorange.type_note(final)
+            if note:
+                print(note)
 
 
 if __name__ == "__main__":
