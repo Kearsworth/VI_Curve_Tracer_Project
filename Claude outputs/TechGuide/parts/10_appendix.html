@@ -1,0 +1,147 @@
+<h1 id="app-ref">ภาคผนวก</h1>
+<p class="lead">คำศัพท์ คำสั่งที่ใช้บ่อย รูปแบบข้อมูล และประวัติการตัดสินใจ สำหรับเปิดดูระหว่างอ่านโค้ด
+ศัพท์ทุกคำถูกอธิบายไว้แล้วในบทที่ใช้ครั้งแรก ภาคผนวก ก (<a class="ref" href="#t-gloss"></a>) มีไว้ทวนความจำ</p>
+
+<h2 id="s-glossary">ภาคผนวก ก: คำศัพท์</h2>
+<div class="tbl" id="t-gloss"><div class="tcap">คำศัพท์ที่ใช้ในโค้ดและในเล่มนี้</div>
+<table class="data">
+<tr><th style="width: 24%">คำ</th><th>ความหมาย</th></tr>
+<tr><td>DUT</td><td>อุปกรณ์ที่ถูกทดสอบ (device under test) ต่ออยู่ระหว่าง node A กับ node B</td></tr>
+<tr><td>node A (drive node)</td><td>ขาออกของวงจรขับและปลายบนของ DUT แรงดันของมันคือตัวขับเอง เฟสของมันจึงเป็น drive phase</td></tr>
+<tr><td>node B (sense node)</td><td>จุดต่อระหว่าง DUT กับ Rr: V<sub>DUT</sub> = V<sub>A</sub> − V<sub>B</sub>, I = V<sub>B</sub>/Rr</td></tr>
+<tr><td>Rr</td><td>ตัวต้านทานจาก node B ลง GND ที่ใช้แปลงกระแสเป็นแรงดัน เลือกด้วยจัมเปอร์สี่ตำแหน่ง ค่าในวงจร: 217.6 / 1022 / 10290 / 101300 Ω</td></tr>
+<tr><td>A (drive amplitude)</td><td>แอมพลิจูดที่วัดได้จริงที่ node A ใช้ normalize (บอร์ด ≈ 4.66 V, synth เทรนที่ 4.3–5.0 V)</td></tr>
+<tr><td>V<sub>REF</sub></td><td>แรงดันกลางของวงจรขับ ได้จาก divider ผ่าน buffer ch B (วัดได้ 1.68 V)</td></tr>
+<tr><td>drive phase</td><td>มุมของ sine ขับ (0–2π) ที่ติดเป็นป้ายให้ทุกจุด คำนวณจากเวลาบนนาฬิกาเดียวกับตัวขับ</td></tr>
+<tr><td>capture</td><td>การบันทึกหลายรอบเต็มของ V, I และเฟส พร้อมค่าตั้ง (A, Rr) ที่ต้องใช้ normalize</td></tr>
+<tr><td>burst</td><td>ก้อนข้อมูลที่ firmware เก็บลง RAM แล้วพิมพ์: meta line, แถวข้อมูล, บรรทัด <code># burst=</code></td></tr>
+<tr><td>DMA</td><td>การให้ฮาร์ดแวร์ย้ายผล ADC ลงหน่วยความจำเองโดยไม่ต้องให้ CPU อ่านทีละค่า</td></tr>
+<tr><td>M (decimation)</td><td>จำนวนคู่ (V, I) ที่เฉลี่ยเป็นหนึ่งจุด และกำหนดความถี่ 1000/M Hz</td></tr>
+<tr><td>การเฉลี่ยแบบคางหมู</td><td>เฉลี่ย V โดยให้ค่าแรกและค่าสุดท้ายมีน้ำหนักครึ่งเดียว เพื่อให้ V ตรงเวลากับ I (<code>reader.trapezoid_gain</code> ชดเชยยอดที่ลดลง)</td></tr>
+<tr><td>phase-locked sampling</td><td>การสุ่มที่ตกที่ 50 เฟสเดิมทุกรอบ (เติม 50 จาก 360 ช่องของ signature)</td></tr>
+<tr><td>signature</td><td>อาเรย์ 360×2 ที่ resample ตาม drive phase และ normalize แล้ว</td></tr>
+<tr><td>feature</td><td>ตัวเลข 14 ตัวที่สกัดจาก signature และมีความหมายทางฟิสิกส์</td></tr>
+<tr><td>zero-cal</td><td>capture ตอนไม่มี DUT ใช้หา offset ของแต่ละช่องที่ node = 0 V</td></tr>
+<tr><td>offset reference</td><td>divider ชุดที่สามบน GPIO32 ที่ขาเข้าต่อ GND ใช้แก้ offset drift (คนละตัวกับ V<sub>REF</sub>)</td></tr>
+<tr><td>auto-range</td><td>การเลือกความถี่และ Rr ให้ |Z|/Rr ใกล้ 1 (<code>autorange.auto_flow</code>) ด้วยฟังก์ชันเดียวกับที่ synth ใช้ (<code>synth.tester_range</code>)</td></tr>
+<tr><td>lock-in</td><td>การหา phasor ที่ความถี่ขับ: fit cos, sin และ offset แบบ least squares ใช้หา Z, จัดเฟส และหา SNR</td></tr>
+<tr><td>p_faulty</td><td>ความน่าจะเป็นที่โมเดลให้ว่าเสีย (0.5 = ไม่แน่ใจที่สุด)</td></tr>
+<tr><td>REVIEW</td><td>คำตอบเมื่อ p_faulty อยู่ใน 0.3–0.7: เครื่องไม่เดา ให้คนตรวจเอง</td></tr>
+<tr><td>OUT_OF_RANGE</td><td>คำตอบเมื่อ |Z|/Rr อยู่นอก 0.25–4: บอกค่าที่วัดได้แทนคำตัดสินของ ML</td></tr>
+<tr><td>boundary</td><td>ป้ายใน labels.csv ของ capture ที่เก็บไว้แต่ไม่นับคะแนน</td></tr>
+<tr><td>golden rule</td><td>calibrate และ features ต้องเป็นโค้ดเดียวกันตอนเทรนและตอนใช้งาน</td></tr>
+<tr><td>recall</td><td>สัดส่วนของของเสียแบบหนึ่งที่โมเดลจับได้ว่าเสีย</td></tr>
+<tr><td>confusion matrix</td><td>ตารางนับว่าของจริงแต่ละแบบ (ดี/เสีย) ถูกตอบว่าอะไร</td></tr>
+<tr><td>MCC</td><td>Matthews correlation coefficient: วัดความถูกต้องของการจำแนกสองคลาสที่ทนต่อคลาสไม่สมดุล (1 = สมบูรณ์, 0 = เดาสุ่ม)</td></tr>
+<tr><td>ROC-AUC</td><td>ความน่าจะเป็นที่คะแนน anomaly ของของเสียสุ่มหนึ่งตัวสูงกว่าของดีสุ่มหนึ่งตัว (0.5 = เดาสุ่ม, 1 = แยกได้หมด)</td></tr>
+<tr><td>ช่วงความเชื่อมั่น Wilson</td><td>ช่วงที่ความแม่นยำจริงน่าจะอยู่ เมื่อถูก k จาก n ชิ้น (95 %: <code>eval_real.wilson</code>)</td></tr>
+<tr><td>ชุดพัฒนา / held-out</td><td>ชุดพัฒนาคือข้อมูลที่ใช้ปรับระบบมาแล้ว held-out คือชุดใหม่ที่วัดหลังล็อกโมเดล ใช้รายงานผลจริง</td></tr>
+</table></div>
+
+<h2 id="s-commands">ภาคผนวก ข: คำสั่งที่ใช้บ่อย</h2>
+<pre><span class="c"># ไม่ต้องมีบอร์ด (รันจากโฟลเดอร์โปรเจกต์)</span>
+pip install -r requirements.txt
+python3 vi_ml/train.py                           <span class="c"># เทรนแล้วบันทึกโมเดลลง vi_ml/models/</span>
+pytest -q                                        <span class="c"># test 348 ข้อ (~1.5 นาที)</span>
+python3 hardware/eval_real.py                    <span class="c"># โมเดลกับ capture จริงทั้งหมด → 53/53</span>
+python3 hardware/demo_replay.py                  <span class="c"># ไล่ดู capture จริงผ่านทั้งระบบ: เครื่องแบบไม่มีบอร์ด</span>
+python3 vi_ml/eval_synth.py                      <span class="c"># ตัวเลขบนข้อมูลจำลองที่ไม่เคยเห็น (~1 นาที)</span>
+python3 hardware/eval_flow.py                    <span class="c"># ทุกชนิดผ่านการเลือกช่วงจริงด้วยค่าวัดที่มี noise (~4 นาที)</span>
+python3 vi_ml/compare_models.py                  <span class="c"># เทียบ RF / gradient boosting / SVM / MLP</span>
+python3 hardware/reader.py --file hardware/captures/2026-11-27_mf1k_R1k.txt --frontend --rr 1022 \
+    --zero hardware/captures/2026-11-27_mf1k_zero_ref_noDUT.txt --verify    <span class="c"># เล่น capture ซ้ำ</span>
+
+<span class="c"># มีบอร์ด (firmware case1_frontend_mf)</span>
+arduino-cli compile --fqbn esp32:esp32:esp32doit-devkit-v1 firmware/esp32/case1/case1_frontend_mf
+arduino-cli upload  --fqbn esp32:esp32:esp32doit-devkit-v1 -p &lt;port&gt; firmware/esp32/case1/case1_frontend_mf
+python3 hardware/autorange.py --rr 1022 --zero &lt;zero-cal&gt;   <span class="c"># วัดชิ้นที่เสียบอยู่: เลือก f + Rr เอง แล้วตอบ</span>
+python3 hardware/collect.py --list               <span class="c"># ดูแผนเก็บข้อมูล แล้ว python3 hardware/collect.py r</span></pre>
+
+<h2 id="s-formats">ภาคผนวก ค: รูปแบบข้อมูลโดยย่อ</h2>
+<p>ฉบับเต็มอยู่ที่ <code>docs/DATA_CONTRACT.md</code></p>
+<pre><span class="c"># raw dict (reader → calibrate)</span>
+{"v": ndarray (V), "i": ndarray (A), "phase": ndarray (rad), "A": float (V), "Rr": float (Ω)}
+
+<span class="c"># signature (calibrate → features): ndarray 360×2, คอลัมน์ 0 = v/A, คอลัมน์ 1 = i·Rr/A</span>
+
+<span class="c"># feature vector (features → models): ndarray (14,) ตามลำดับ</span>
+signed_area, abs_area, slope0, phaseVI, aspect, knee_V, symmetry, rms_radius, n_segments,
+peakV, peakI, spread_ratio, off_slope, on_res
+
+<span class="c"># verify(raw)</span>
+{"type": "R"|"C"|"L"|"D"|"LED"|"Z", "verdict": "GOOD"|"FAULTY", "confidence": 0..1,
+ "anomaly": bool, "anomaly_score": float}
+
+<span class="c"># autorange.judge(raw, ml)</span>
+{"verdict": "GOOD"|"FAULTY"|"OUT_OF_RANGE"|"REVIEW", "range": "ok"|"open"|"short"|"nonlinear"|"below"|"above",
+ "reason": str, "z_ohm": float, "ratio": float, "snr": float, "ml": dict}
+
+<span class="c"># แถว serial: index,t_us,phase_rad,adc_v_counts,adc_i_counts   เช่น 9201,77038,0.2432,1911,1897</span></pre>
+
+<h2 id="s-history">ภาคผนวก ง: ประวัติการตัดสินใจ</h2>
+<p>เนื้อหาหลักของเล่มเขียนเฉพาะสิ่งที่โค้ดทำอยู่ตอนนี้ ภาคผนวกนี้เก็บค่าเดิม สิ่งที่ทำให้ต้องเปลี่ยน และวันที่ เรียงตามบท
+ที่มาคือคอมเมนต์ในโค้ด <code>docs/CASE1_WIRING.md</code>, <code>docs/DESIGN.md</code> และบันทึกของบอร์ด แยกเป็นห้าตาราง: <a class="ref" href="#t-hist-hw"></a>, <a class="ref" href="#t-hist-fw"></a>, <a class="ref" href="#t-hist-ml"></a>, <a class="ref" href="#t-hist-auto"></a>, <a class="ref" href="#t-hist-res"></a></p>
+
+<h3>บทที่ 2–3: ฟิสิกส์และวงจร</h3>
+<div class="tbl" id="t-hist-hw"><div class="tcap">การเปลี่ยนแปลงของวงจรและค่าที่ใช้</div>
+<table class="data">
+<tr><th>เรื่อง</th><th>เดิม</th><th>เจออะไร</th><th>ตอนนี้</th></tr>
+<tr><td>divider ขา ADC</td><td>ออกแบบไว้ 22k</td><td>26 พ.ย. 2026: ไม่มี 22k ในมือ</td><td>ใช้ 20k และวัดอัตราขยายแยกต่อช่อง</td></tr>
+<tr><td>อัตราขยาย ch A</td><td>ออกแบบ 6.1 เท่า</td><td>วัดจากตัวต้านทานจริง</td><td>5.92 เท่า</td></tr>
+<tr><td><code>DAC_CENTER</code></td><td>128</td><td>node A ค้างที่ +0.27 V เมื่อไม่มีสัญญาณ</td><td>132</td></tr>
+<tr><td>C5/C6 กรองขา ADC</td><td>100 pF</td><td>1 ธ.ค. 2026: มุมเพี้ยนบน R ถึง 1.1° ที่ 333 Hz</td><td>1 nF (มุมเพี้ยนบน R ≤ 0.23° ทุกความถี่)</td></tr>
+<tr><td>Rr ตำแหน่ง 220</td><td>221.4 Ω (fit จากชุด 1 % บนบอร์ด 100 pF; capture ปลาย พ.ย. ยังเก็บค่านี้ใน labels.csv)</td><td>1 ธ.ค. 2026: วัดจาก node B ลง GND ด้วยมิเตอร์</td><td>217.6 Ω</td></tr>
+<tr><td>รูปใน <code>docs/BOM.md</code> §4</td><td>วาด V<sub>REF</sub> เข้า +IN ตรงๆ</td><td>ไม่ตรงกับวงจรที่ต่อจริง</td><td>เล่มนี้ใช้ schematic ที่สร้างจาก <code>hardware/sim/make_case1_schematic.py</code></td></tr>
+<tr><td>ตัวอย่างการหมุนของ L</td><td>L 100 mH</td><td>|X|/Rr ไม่เท่ากับของ C ในรูปเดียวกัน</td><td>L 250 mH</td></tr>
+</table></div>
+
+<h3>บทที่ 4–5: firmware และ reader</h3>
+<div class="tbl" id="t-hist-fw"><div class="tcap">การเปลี่ยนแปลงของ firmware และการแปลงข้อมูลบน PC</div>
+<table class="data">
+<tr><th>เรื่อง</th><th>เดิม</th><th>เจออะไร</th><th>ตอนนี้</th></tr>
+<tr><td>การอ่าน ADC</td><td>polling ที่ 50 Hz (<code>case1_frontend</code>)</td><td>V กับ I เหลื่อมกันราว 2.4° และรั่วข้ามช่องราว 4 %</td><td>DMA บน core 1 (<code>case1_frontend_mf</code>) 1 kHz … 1 Hz</td></tr>
+<tr><td>อัตราขยายของ divider</td><td>ค่าเดียวทั้งสองช่อง</td><td>27 พ.ย. 2026: R 988 Ω อ่านได้ 998.6 Ω (+1.1 %)</td><td>ค่าแยกต่อช่อง: 988.8 Ω (+0.08 %)</td></tr>
+<tr><td>ป้ายเฟส</td><td>ใช้ตามที่ firmware ส่ง (เหลื่อมได้ ±5°)</td><td>ป้ายเฟสไม่ตรงกับคลื่นจริงที่ node A</td><td>reader หมุนป้ายให้ node A = +A·sin(phase)</td></tr>
+<tr><td>ยอด V จากการเฉลี่ยแบบคางหมู</td><td>ไม่ชดเชย</td><td>2 ธ.ค. 2026: R อ่านต่ำ 0.43 % ที่ 1 kHz</td><td><code>reader.trapezoid_gain</code> คืนส่วนที่หาย: −0.03 %</td></tr>
+</table></div>
+
+<h3>บทที่ 6: Machine Learning</h3>
+<div class="tbl" id="t-hist-ml"><div class="tcap">การเปลี่ยนแปลงของ synth, feature และการเทรน</div>
+<table class="data">
+<tr><th>เรื่อง</th><th>เดิม</th><th>เจออะไร</th><th>ตอนนี้</th></tr>
+<tr><td>รั่วข้ามช่องใน synth</td><td>0–3 %</td><td>28 พ.ย. 2026: กลบ soft fault ของ C ขณะที่ firmware DMA วัดได้แค่ 0.07–0.2 %</td><td>0–0.5 %</td></tr>
+<tr><td>ข้อมูลเทรน</td><td>300 ตัวต่อคลาส</td><td>28 พ.ย. 2026 (<code>compare_models.py</code>): ข้อมูลมากขึ้นยก Zener รั่วและ C รั่วโดยไม่ทำให้ของดีแย่ลง</td><td>1200 ตัวต่อคลาส</td></tr>
+<tr><td>A ใน synth</td><td>4–6 V</td><td>2 ธ.ค. 2026: LED สีน้ำเงินที่ A ราว 4 V แทบไม่นำไฟ ดูเหมือน LED เสื่อม</td><td>4.3–5.0 V</td></tr>
+<tr><td>ความเหลื่อม V/I ใน synth</td><td>σ 1.5° แล้ว 0.75°</td><td>วัดซ้ำหลังเปลี่ยน firmware และ C5/C6</td><td>σ 0.5°</td></tr>
+<tr><td>ป้ายเฟสใน synth</td><td>±5°</td><td>reader หมุนป้ายให้ตรงแล้ว</td><td>±1°</td></tr>
+<tr><td><code>off_slope</code></td><td>ตัดช่วงบนแกนกระแส</td><td>2 ธ.ค. 2026: offset ของ node B เลื่อนช่วงเข้าออก และการรั่วจริง 0.21 อ่านได้ 0.05</td><td>หาหัวเข่าทั้งสองบนแกนแรงดัน แล้ว fit เส้นแบบตัดค่าผิดปกติ (Zener รั่ว 85.5 → 99.0 %)</td></tr>
+<tr><td><code>knee_V</code></td><td>จุดเดียวก็พลิกได้</td><td>2 ธ.ค. 2026: เป็น feature เดียวที่บอกขั้ว และ spike จุดเดียวก็พลิกค่าได้</td><td>ต้องนำไฟอย่างน้อย 20°</td></tr>
+<tr><td>ตรวจโมเดลกับโค้ด</td><td>ไม่ตรวจ</td><td>2 ธ.ค. 2026: แก้ <code>off_slope</code> แต่โมเดลเก่ายังอยู่ Zener รั่วจาก REVIEW (p 0.67) กลายเป็น GOOD (p 0.22) โดยไม่มีคำเตือน</td><td><code>verify.py</code> ไม่ยอมใช้โมเดลที่ <code>features.extractor_id()</code> ไม่ตรง</td></tr>
+</table></div>
+
+<h3>บทที่ 7: Auto-range และคำตอบสุดท้าย</h3>
+<div class="tbl" id="t-hist-auto"><div class="tcap">การเปลี่ยนแปลงของ auto-range และ judge</div>
+<table class="data">
+<tr><th>เรื่อง</th><th>เดิม</th><th>เจออะไร</th><th>ตอนนี้</th></tr>
+<tr><td>สูตร lock-in</td><td>mean(x · e<sup>−<i>j</i>φ</sup>) ของ V หาร I</td><td>รีวิว 9 ธ.ค. 2026: แถวที่หายระหว่างส่ง serial ทำให้เฟสไม่ครบเท่ากัน
+  ค่าเฉลี่ยตรงๆ รับ offset และภาพสะท้อนที่ −f เข้ามา capture C 0.1 µF ที่หาย 14 แถวอ่านต่ำไป 1 %</td><td>fit แบบ least squares พร้อม offset (<code>lockin_z</code>)</td></tr>
+<tr><td>เกณฑ์ไดโอด</td><td>ฮาร์มอนิก &gt; 0.15 อย่างเดียว</td><td>1 ธ.ค. 2026: R 100 kΩ ที่ดีวัดที่ Rr 1k (|Z|/Rr ราว 95) อ่านฮาร์มอนิกจาก noise ได้ 0.21–0.24
+  ถูกเรียกว่าไดโอด auto-range จึงไม่ย้าย Rr เลย</td><td>ต้องเกิน 3 เท่าของ <code>noise_thd</code> ด้วย</td></tr>
+<tr><td>burst แรกเมื่อ jumper ไม่อยู่ที่ 1k</td><td>วางแผนจาก burst แรกเสมอ</td><td>รีวิว 9 ธ.ค. 2026 (แบบจำลองบอร์ด, burst แรกที่ Rr 100k): R 193 Ω อ่านได้ราว 500 Ω จาก noise
+  R ดี 10 จาก 120 ตัวจบที่ OUT_OF_RANGE และซีเนอร์ดี 69 จาก 150 ตัวเห็นฮาร์มอนิกน้อยเกินจนถูกวางแผนแบบ R (67 ตัวถูกตัดสินผิด)</td><td>burst แรกที่ไม่ "สะอาด" ถูกวัดใหม่ที่ Rr 1k (<code>clean_probe</code>)</td></tr>
+<tr><td>ฮาร์มอนิกตอนกระแสน้อย</td><td>เห็นครั้งเดียวก็ถือเป็นไดโอด</td><td>รีวิว 10 ธ.ค. 2026: R 100 kΩ ที่ burst แรกอยู่ที่ Rr 220 ถูกตัดสินที่ 1 kHz · Rr 1k โดยไม่ได้วางแผน
+  เมื่อเล่นซ้ำ R 38 kΩ ถูกตอบ FAULTY</td><td>ฮาร์มอนิกที่เห็นตอน |Z|/Rr เกิน 4 ต้องเห็นซ้ำที่ 1 kHz · Rr 1k</td></tr>
+<tr><td>synth เลือกความถี่</td><td>เลือกจาก Z จริงทุกความถี่</td><td>รีวิว Gemini 2 ธ.ค. 2026: เครื่องจริงเห็นแค่ค่าที่ 1 kHz ก่อน C ที่ ESR สูงจนดูเป็น R ที่ 1 kHz ถูกวัดที่ 1 kHz จริง
+  และ C ตั้งแต่ราว 3 µF ที่ Rr 1k ได้สัญญาณ 1–5 % มุมเพี้ยนจนเลือกความถี่ผิด</td><td>synth เรียก <code>tester_range</code> ตัวเดียวกับเครื่อง (ย้าย <code>z_model</code> จาก autorange มาไว้ใน synth) และเพิ่มการวางแผนใหม่</td></tr>
+<tr><td>open</td><td>SNR &lt; 8 อย่างเดียว</td><td>รีวิว 9 ธ.ค. 2026: ที่ Rr 100k crosstalk ของ node A และ C แฝงของ socket ทำให้ open จำลอง 14 จาก 300 ตัวได้ SNR 8–15 และถูกตอบ OUT_OF_RANGE</td><td>|Z| เกิน 10 MΩ ก็ถือเป็น open (<code>OPEN_OHM</code>)</td></tr>
+<tr><td>REVIEW</td><td>ไม่มี (คำตอบมี 3 แบบ)</td><td>30 พ.ย. 2026: บนข้อมูลจำลอง 7,200 ตัว p_faulty 0.3–0.7 มีชิ้นส่วน 1.9 % แต่รวบความผิดไว้ 35 %</td><td><code>REVIEW_BAND = (0.3, 0.7)</code> (ผลชุดปัจจุบันในบทที่ 7)</td></tr>
+<tr><td>Rr ตำแหน่ง 220</td><td>221.4 Ω (capture ปลาย พ.ย. 2026 ยังเก็บค่านี้ไว้ใน labels.csv)</td><td>วัดในวงจรใหม่เมื่อ 1 ธ.ค. 2026</td><td>217.6 Ω (<code>DEFAULT_RR_VALUES</code>)</td></tr>
+</table></div>
+
+<h3>บทที่ 8: ผลการทดสอบ</h3>
+<div class="tbl" id="t-hist-res"><div class="tcap">ตัวเลขผลลัพธ์ที่เปลี่ยน</div>
+<table class="data">
+<tr><th>เรื่อง</th><th>เดิม</th><th>เจออะไร</th><th>ตอนนี้</th></tr>
+<tr><td>capture จริงที่นับคะแนน</td><td>52/52</td><td>3 ธ.ค. 2026: ตรวจบอร์ดหลังรวม PR #18 เพิ่ม C 1 nF + 47 kΩ</td><td>53/53</td></tr>
+<tr><td>จำนวน test</td><td>188</td><td>เพิ่ม test ของ autorange, เครื่องมือบนโต๊ะ และ held-out</td><td>348</td></tr>
+</table></div>

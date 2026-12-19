@@ -1,0 +1,271 @@
+<h1 id="ch-fw">Firmware: <code style="font-size: 17pt; background: none;">case1_frontend_mf</code></h1>
+<p class="lead">firmware คือโปรแกรมที่รันอยู่ใน ESP32 ตัวที่ใช้อยู่ชื่อ <code>case1_frontend_mf</code>
+(ไฟล์ <code>firmware/esp32/case1/case1_frontend_mf/case1_frontend_mf.ino</code> เขียนด้วย Arduino C++)
+มันทำสี่อย่าง: สร้างคลื่น sine ส่งออก DAC, อ่าน ADC สองช่องด้วยอัตราคงที่, ติดป้ายเฟสให้ทุกจุด และส่งข้อมูลออกทาง USB เป็นชุดๆ</p>
+
+<div class="box ask"><b class="t">บทนี้ตอบคำถามอะไร</b>
+<ol>
+  <li>ทำไมการขับ DAC กับการอ่าน ADC ต้องแยกไปอยู่คนละ core และทำไมไม่ต้องมีสายซิงก์</li>
+  <li>ทำไมต้องอ่าน ADC ด้วย DMA ไม่ใช่เรียกอ่านทีละครั้ง</li>
+  <li>ตัวเลขที่ส่งออกมาผ่านอะไรบ้างกว่าจะกลายเป็นแรงดันของ node</li>
+  <li>V กับ I ถูกอ่านห่างกัน 10 µs แต่ทำไมยังใช้เหมือนอ่านพร้อมกันได้</li>
+  <li>ทำไมส่งข้อมูลเป็นชุด (burst) แทนที่จะส่งต่อเนื่อง</li>
+</ol></div>
+
+<!-- ============================================================== 1 -->
+<h2 id="s-cores">สอง core นาฬิกาเดียว</h2>
+<p><b class="k">ปัญหา</b> ถ้าขับ DAC กับอ่าน ADC อยู่ใน core เดียวกัน ระหว่างที่รอ ADC หรือพิมพ์ข้อมูลทาง serial
+DAC จะไม่ได้เปลี่ยนค่าตามเวลา คลื่นขับจะสะดุดเป็นพักๆ และรูปทรงของ signature จะเพี้ยนตาม</p>
+<p><b class="k">ภาพ</b> ESP32 มีสอง core เหมือนมีคนทำงานสองคน คนหนึ่งเปลี่ยนค่า DAC อย่างเดียวตลอดเวลา
+อีกคนทำที่เหลือทั้งหมด ทั้งคู่ดูนาฬิกาเรือนเดียวกัน จึงรู้ว่าตอนนี้คลื่นอยู่ที่มุมไหนโดยไม่ต้องคุยกัน</p>
+<p><b class="k">หลักการ</b></p>
+<ul>
+  <li>core 0 รัน <code>driveTask</code> ซึ่งวนอ่านเวลาแล้วเลือกขั้นของตาราง sine ตลอดเวลา</li>
+  <li>core 1 รัน <code>loop()</code> ของ Arduino: อ่าน ADC, รับคำสั่ง และพิมพ์ข้อมูล</li>
+  <li>ทั้งสองอ่านเวลาจาก <code>esp_timer_get_time()</code> ซึ่งเป็นตัวนับไมโครวินาทีตัวเดียวที่ทั้งชิปใช้ร่วมกัน
+      และรู้เวลาเริ่ม <code>t0us</code> ร่วมกัน</li>
+  <li>จุดที่วัด ณ เวลา <i>t</i> จึงอยู่ที่เฟส 2π · ((<i>t</i> − t0us) mod <i>P</i>) / <i>P</i> เสมอ เมื่อ <i>P</i> คือคาบ</li>
+</ul>
+<pre><span class="src">firmware/esp32/case1/case1_frontend_mf/case1_frontend_mf.ino — driveTask()</span>void driveTask(void *) {
+  int lastIndex = -1;
+  for (;;) {
+    int32_t p = periodUs;                       // one atomic read per pass
+    int64_t e = (esp_timer_get_time() - t0us) % p;
+    int idx = (int)(e * LUT_SIZE / p);
+    if (idx != lastIndex) {
+      dacWrite(DAC_PIN, sineLUT[idx]);
+      lastIndex = idx;
+      driveRunning = true;
+    }
+  }
+}</pre>
+<table class="data code-ex">
+<tr><th>บรรทัด</th><th>ทำอะไร</th></tr>
+<tr><td>int32_t p = periodUs;</td><td>อ่านคาบ (µs) ครั้งเดียวต่อรอบ ตัวแปร 32 บิตอ่านได้ในจังหวะเดียว core 1 จึงเปลี่ยนความถี่กลางทางได้โดยไม่อ่านค่าครึ่งๆ กลางๆ</td></tr>
+<tr><td>int64_t e = (… − t0us) % p;</td><td>เวลาที่ผ่านไปในรอบปัจจุบัน</td></tr>
+<tr><td>int idx = (int)(e * LUT_SIZE / p);</td><td>ตอนนี้อยู่ขั้นที่เท่าไรของตาราง 100 ขั้น</td></tr>
+<tr><td>if (idx != lastIndex) { dacWrite(…) … }</td><td>เขียน DAC เฉพาะตอนเปลี่ยนขั้น</td></tr>
+</table>
+<p><b class="k">ตัวเลขจริง</b></p>
+<ul>
+  <li>ตาราง sine มี 100 ขั้นต่อรอบ (<code>LUT_SIZE</code>) คำนวณค่าที่กลางขั้นแต่ละขั้น และกลับด้านเพราะ ch A กลับเฟส (<a class="ref" href="#s-drive"></a>)</li>
+  <li>คาบคือ <code>periodUs</code> = 1000 × M ไมโครวินาที ความถี่จึงเป็น 1000/M Hz เมื่อ M = 1 ถึง 1000 ที่ 1 kHz แต่ละขั้นยาว 10 µs</li>
+  <li>autorange และ synth ใช้ M = 1, 3, 11, 33, 101, 333 และ 1000 คือ 1000, 333, 90.9, 30.3, 9.9, 3.0 และ 1.0 Hz</li>
+  <li><code>setup()</code> ปิด watchdog (ตัวจับเวลาที่รีเซ็ตชิปถ้า task ค้าง) ของ core 0 เพราะ <code>driveTask</code> วนไม่หยุดโดยตั้งใจ</li>
+</ul>
+<div class="box why"><b class="t">ทำไมไม่ต้องมีสายซิงก์</b>
+ช่วงแรกของโครงงานใช้ ESP32 สองบอร์ด บอร์ดหนึ่งขับ อีกบอร์ดอ่าน ต้องมีสายส่ง pulse บอกจุดเริ่มรอบ และเฟสที่ได้ยังสั่น
+พอใช้บอร์ดเดียวสอง core ที่ดูนาฬิกาเรือนเดียวกัน เฟสคำนวณได้จากเวลาตรงๆ ไม่ต้องส่งสัญญาณข้ามกันเลย</div>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+core 0 ขับ DAC อย่างเดียว core 1 ทำที่เหลือ ทั้งสองใช้นาฬิกาเดียวกัน เฟสของทุกจุดจึงคำนวณจากเวลาได้ ความถี่คือ 1000/M Hz</div>
+
+<!-- ============================================================== 2 -->
+<h2 id="s-adc">อ่าน ADC ด้วย DMA</h2>
+<p><b class="k">ปัญหา</b> firmware รุ่นแรก (<code>case1_frontend</code>) อ่าน ADC ด้วย <code>analogRead()</code> ทีละครั้ง
+ได้หนึ่งจุดทุก 400 µs ซึ่งพอสำหรับคลื่น 50 Hz แต่ที่ 1 kHz ได้แค่ 2.5 จุดต่อรอบ วาดรูปทรงไม่ได้
+และการอ่าน V กับ I คนละเวลาแบบไม่สม่ำเสมอยังทำให้เกิดมุมเฟสปลอม</p>
+<p><b class="k">ภาพ</b> <a class="ref" href="#f-polldma"></a> เทียบจุดที่ได้บนคลื่น 1 kHz ระหว่างสองวิธี (คำนวณจากคาบที่ตั้งไว้ในแต่ละ firmware)</p>
+<figure id="f-polldma"><img src="img/polldma.svg" style="width: 100%">
+<figcaption>สังเกต: ที่ 1 kHz polling ได้จุดห่างกันเกือบครึ่งรอบ ส่วน DMA ได้ 50 จุดต่อรอบ
+และได้ 50 จุดต่อรอบเท่ากันทุกความถี่ ตั้งแต่ 1 kHz ถึง 1 Hz</figcaption></figure>
+<p><b class="k">หลักการ</b></p>
+<ul>
+  <li>DMA (Direct Memory Access: ฮาร์ดแวร์ย้ายข้อมูลลงหน่วยความจำเองโดยซีพียูไม่ต้องทำ) ให้ ADC แปลงค่าต่อเนื่องที่อัตราคงที่
+      แล้วเขียนผลลง RAM เอง ซีพียูแค่หยิบผลเป็นก้อน (frame) ละ 1,024 ไบต์</li>
+  <li>ADC สลับอ่าน GPIO34 (node A, ช่อง V) กับ GPIO35 (node B, ช่อง I) ทีละครั้ง</li>
+  <li>บางครั้งลำดับในก้อนสลับกัน firmware จึงดูหมายเลขช่องของทุกค่า ถ้าคู่ไม่ครบจะทิ้งหนึ่งค่าแล้วนับเป็น <code>resyncs</code></li>
+  <li>ตอนบูต <code>measureAdcTiming()</code> จับเวลา 256 ก้อน (ราว 1.3 วินาที) เพื่อหาเวลาต่อการแปลงที่แท้จริง</li>
+</ul>
+<p><b class="k">ตัวเลขจริง</b></p>
+<ul>
+  <li>อัตราแปลง 100,000 ครั้งต่อวินาที (<code>ADC_SAMPLE_HZ</code>) คือ 50,000 คู่ (V, I) ต่อวินาที V กับ I ห่างกัน 10 µs</li>
+  <li>บนตัวต้านทาน ซึ่งควรมีเฟส 0° firmware แบบ polling ที่ 50 Hz วัดได้ราว 2.4° ส่วนแบบ DMA ที่ 1 kHz วัดได้ 0.3–0.45° (วัดจริง)</li>
+  <li>ตอนไม่มี DUT ช่อง I ควรนิ่ง แต่แบบ polling เห็นสัญญาณจากช่อง V รั่วมาราว 4 % ส่วนแบบ DMA เหลือ 0.07–0.2 % (วัดจริง)</li>
+</ul>
+
+<h3 id="s-adcchain">จาก raw code ถึงแรงดันของ node</h3>
+<p>ADC ของ ESP32 ที่ตั้ง attenuation (การลดทอนในตัวชิปเพื่อให้รับแรงดันได้กว้างขึ้น) ไว้ที่ 12 dB ไม่เป็นเส้นตรง
+ถ้าแปลง raw code (ตัวเลขดิบ 0–4095 จาก ADC) ด้วยสัดส่วน 3.3 V/4095 ตรงๆ จะอ่านต่ำไปราว 0.17 V บนบอร์ดนี้
+firmware จึงแปลงด้วยค่าที่โรงงานวัดไว้ใน eFuse (หน่วยความจำในชิปที่เขียนได้ครั้งเดียว) ก่อนส่ง
+<a class="ref" href="#f-adcchain"></a> ไล่จุดหนึ่งจาก capture R 1 kΩ จริงผ่านทุกขั้น</p>
+<figure id="f-adcchain"><img src="img/adcchain.svg" style="width: 100%">
+<figcaption>สังเกต: firmware ส่ง count ที่แปลงผ่านตาราง eFuse แล้ว แต่ยังคลาดอยู่ราว 31 counts (ราว 25 mV ที่ขา)
+PC ลบส่วนนี้ด้วย zero-cal และค่าจาก GPIO32 ก่อนแปลงกลับเป็นแรงดันของ node (วัดจริง: capture R 1 kΩ ที่ Rr ตำแหน่ง 1k)</figcaption></figure>
+<pre><span class="src">firmware/esp32/case1/case1_frontend_mf/case1_frontend_mf.ino — countsF()</span>static inline float countsF(float raw) {           // calibrated, on the ideal 3.3 V / 4095 scale
+  raw = constrain(raw, 0.0f, 4095.0f);
+  int r0 = min((int)raw, 4094);
+  float mv = mvTable[r0] + (raw - r0) * (mvTable[r0 + 1] - mvTable[r0]);
+  return mv * MV_TO_COUNTS;
+}</pre>
+<table class="data code-ex">
+<tr><th>บรรทัด</th><th>ทำอะไร</th></tr>
+<tr><td>raw = constrain(raw, 0.0f, 4095.0f);</td><td>รับ raw ที่เป็นทศนิยมได้ เพราะ firmware เฉลี่ยหลายค่าก่อนแปลง (<a class="ref" href="#s-trap"></a>)</td></tr>
+<tr><td>int r0 = min((int)raw, 4094);</td><td>ช่องของตารางที่อยู่ใต้ค่านี้</td></tr>
+<tr><td>float mv = mvTable[r0] + …</td><td><code>mvTable</code> คือตาราง raw → mV ทั้ง 4,096 ค่า ที่ <code>setup()</code> สร้างจาก driver calibration ของ ESP-IDF ครั้งเดียว
+บรรทัดนี้ interpolate (ประมาณค่าระหว่างสองช่องด้วยเส้นตรง) ระหว่างสองช่องที่ติดกัน</td></tr>
+<tr><td>return mv * MV_TO_COUNTS;</td><td>แปลง mV กลับเป็น count บนสเกลอุดมคติ 3.3 V/4095 ซึ่งเป็นหน่วยที่ส่งออกทาง USB</td></tr>
+</table>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+DMA ให้ ADC อ่านต่อเนื่องที่ 50,000 คู่ต่อวินาที จึงได้ 50 จุดต่อรอบทุกความถี่ ค่าที่ส่งออกแปลงผ่านตาราง eFuse แล้ว
+แต่ offset ที่เหลือ PC ยังต้องลบด้วย zero-cal</div>
+
+<!-- ============================================================== 3 -->
+<h2 id="s-trap">เฉลี่ย M คู่ และให้ V กับ I ตรงเวลา</h2>
+<p><b class="k">ปัญหา</b> V กับ I ถูกแปลงห่างกัน 10 µs ซึ่งที่ 1 kHz เท่ากับ 3.6° ถ้าไม่แก้ ตัวต้านทานจะดูเหมือนมีความจุอยู่เล็กน้อย
+อีกเรื่องคือที่ความถี่ต่ำ ADC อ่านได้มากกว่า 50 คู่ต่อรอบ ต้องรวมให้เหลือ 50 จุด</p>
+<p><b class="k">ภาพ</b> <a class="ref" href="#f-trap"></a> คือการเฉลี่ยหนึ่งจุดเมื่อ M = 3 (333 Hz) I เฉลี่ยธรรมดา ส่วน V ให้ตัวแรกกับตัวสุดท้ายน้ำหนักครึ่งเดียว</p>
+<figure id="f-trap">
+<svg class="dia" viewBox="0 0 1000 250" xmlns="http://www.w3.org/2000/svg">
+  <style>text{font-size:15px;fill:#1d2733} .s{font-size:13px;fill:#52514e} .v{fill:#2a78d6} .i{fill:#eb6834} .ax{stroke:#52514e;stroke-width:1.4}</style>
+  <line class="ax" x1="40" y1="170" x2="960" y2="170"/>
+  <g>
+    <rect class="v" x="68" y="130" width="24" height="40" rx="3"/><text x="66" y="195">V₀</text><text x="60" y="122" class="s">½</text>
+    <rect class="i" x="188" y="90" width="24" height="80" rx="3"/><text x="188" y="195">I₀</text>
+    <rect class="v" x="308" y="90" width="24" height="80" rx="3"/><text x="306" y="195">V₁</text><text x="312" y="82" class="s">1</text>
+    <rect class="i" x="428" y="90" width="24" height="80" rx="3"/><text x="428" y="195">I₁</text>
+    <rect class="v" x="548" y="90" width="24" height="80" rx="3"/><text x="546" y="195">V₂</text><text x="552" y="82" class="s">1</text>
+    <rect class="i" x="668" y="90" width="24" height="80" rx="3"/><text x="668" y="195">I₂</text>
+    <rect class="v" x="788" y="130" width="24" height="40" rx="3"/><text x="786" y="195">V₃</text><text x="780" y="122" class="s">½</text>
+  </g>
+  <text x="58" y="215" class="s">0</text><text x="178" y="215" class="s">Δ</text><text x="296" y="215" class="s">2Δ</text><text x="416" y="215" class="s">3Δ</text><text x="536" y="215" class="s">4Δ</text><text x="656" y="215" class="s">5Δ</text><text x="776" y="215" class="s">6Δ</text>
+  <line x1="440" y1="40" x2="440" y2="170" stroke="#1d2733" stroke-width="1.6" stroke-dasharray="6 5"/>
+  <text x="452" y="52">เวลาเฉลี่ยของ V (ถ่วงน้ำหนัก) = เวลาเฉลี่ยของ I = t₀ + 3Δ</text>
+  <path d="M68 28 V20 H692 V28" fill="none" stroke="#898781" stroke-width="1.2"/><text x="200" y="14" class="s">จุดที่ j: M = 3 คู่ (V, I)</text>
+  <text x="826" y="150" class="s">V₃ เป็น V₀ ของ</text><text x="826" y="166" class="s">จุดถัดไปด้วย</text>
+  <text x="40" y="243" class="s">แท่งสีฟ้า = V (node A, GPIO34), สีส้ม = I (node B, GPIO35), ความสูง = น้ำหนักในค่าเฉลี่ย, Δ = 10 µs</text>
+</svg>
+<figcaption>สังเกต: ถ้าดูตำแหน่งตามเวลา น้ำหนักของ V สมมาตรรอบเส้นประ และ I ก็สมมาตรรอบเส้นเดียวกัน
+ค่าเฉลี่ยทั้งสองจึงเหมือนอ่านพร้อมกันที่เวลาเดียว</figcaption>
+</figure>
+<p><b class="k">หลักการ</b></p>
+<ul>
+  <li>แต่ละจุดที่ส่งออกเฉลี่ยจาก M คู่ติดกัน โดย M คือตัวเดียวกับที่กำหนดความถี่ (1000/M Hz)</li>
+  <li>I เฉลี่ยธรรมดา ส่วน V ใช้น้ำหนักรูปสี่เหลี่ยมคางหมู (trapezoid): ½, 1, …, 1, ½</li>
+  <li>เวลาเฉลี่ยของ V กับของ I จึงตรงกันพอดี และถ้าสัญญาณในช่วงสั้นๆ นั้นเกือบเป็นเส้นตรง ค่าเฉลี่ยก็เท่ากับค่า ณ เวลานั้น</li>
+  <li>V ตัวสุดท้ายของจุดหนึ่งเป็น V ตัวแรกของจุดถัดไปด้วย จึงไม่เสียข้อมูลเลย</li>
+</ul>
+<div class="skip">
+<p>ถ้าจุดเริ่มที่เวลา <i>t</i><sub>0</sub> ค่า I อยู่ที่ <i>t</i><sub>0</sub> + (2<i>k</i>+1)Δ เมื่อ <i>k</i> = 0…M−1 เวลาเฉลี่ยคือ <i>t</i><sub>0</sub> + MΔ
+ค่า V อยู่ที่ <i>t</i><sub>0</sub> + 2<i>k</i>Δ เมื่อ <i>k</i> = 0…M ให้น้ำหนัก ½ กับตัวแรกและตัวสุดท้าย (ผลรวมน้ำหนัก = M):</p>
+<div class="eq">เวลาเฉลี่ยของ V = <i>t</i><sub>0</sub> + 2Δ · [ Σ<sub>k=1</sub><sup>M−1</sup> <i>k</i> + ½·M ] / M = <i>t</i><sub>0</sub> + 2Δ · (M²/2) / M = <i>t</i><sub>0</sub> + MΔ</div>
+<p>เมื่อ M = 1 (1 kHz) สูตรนี้เหลือ (V<sub>0</sub> + V<sub>1</sub>)/2 คือประมาณ V ณ เวลาของ I ด้วยเส้นตรง
+การเฉลี่ยสองค่าที่ห่างกัน 2Δ ทำให้ยอดของ sine เล็กลงเป็น cos(2π<i>f</i>Δ) เท่า ซึ่งที่ 1 kHz คือ 0.998
+<code>reader.trapezoid_gain</code> คืนส่วนนี้ให้ node A ก่อนคำนวณ ไม่อย่างนั้นค่า R 1 kΩ จะอ่านต่ำไปราว 0.4 %</p>
+</div>
+<pre><span class="src">firmware/esp32/case1/case1_frontend_mf/case1_frontend_mf.ino — capturePoints()</span>      if (pairs == 0) { sum2V = v; sumI = i; k = 1; }
+      else if (k == M) {                                  // this pair opens the next point
+        sum2V += v;                                       // closing half-weight V
+        vAvg[nPoints] = sum2V / (2.0f * M);
+        iAvg[nPoints] = sumI / (float)M;
+        nPoints++;
+        sum2V = v; sumI = i; k = 1;
+      } else { sum2V += 2 * v; sumI += i; k++; }</pre>
+<table class="data code-ex">
+<tr><th>บรรทัด</th><th>ทำอะไร</th></tr>
+<tr><td>if (pairs == 0) { sum2V = v; … }</td><td>คู่แรกของ burst: V ได้น้ำหนักครึ่ง (เก็บเป็นสองเท่าของน้ำหนัก จึงบวก v หนึ่งครั้ง)</td></tr>
+<tr><td>else if (k == M) {</td><td>ครบ M คู่แล้ว คู่นี้เปิดจุดถัดไป</td></tr>
+<tr><td>sum2V += v;</td><td>V ตัวปิดได้น้ำหนักครึ่ง</td></tr>
+<tr><td>vAvg[nPoints] = sum2V / (2.0f * M);</td><td>หารด้วย 2M เพราะทุกน้ำหนักถูกเก็บเป็นสองเท่า</td></tr>
+<tr><td>iAvg[nPoints] = sumI / (float)M;</td><td>I เฉลี่ยธรรมดา</td></tr>
+<tr><td>sum2V = v; sumI = i; k = 1;</td><td>V ตัวเดียวกันเป็นตัวเปิดของจุดใหม่</td></tr>
+<tr><td>else { sum2V += 2 * v; … }</td><td>คู่กลาง: V ได้น้ำหนักเต็ม</td></tr>
+</table>
+<p><b class="k">ตัวเลขจริง</b></p>
+<ul>
+  <li>คู่ (V, I) ต่อรอบ = 50,000 × คาบ = 50M คู่ หารด้วย M คู่ต่อจุด ได้ <b>50 จุดต่อรอบทุกความถี่</b></li>
+  <li>ที่ความถี่ต่ำแต่ละจุดเฉลี่ยจากหลายคู่ noise จึงลดลงราว √M เท่า</li>
+  <li>จุดตกที่ 50 เฟสเดิมทุกรอบ (phase-locked) ข้อนี้มีผลกับการ resample ใน <a class="ref" href="#ch-ml"></a></li>
+</ul>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+แต่ละจุดเฉลี่ย M คู่ I เฉลี่ยธรรมดา V ใช้น้ำหนัก ½, 1, …, 1, ½ เวลาเฉลี่ยของ V กับ I จึงตรงกัน ได้ 50 จุดต่อรอบทุกความถี่</div>
+
+<!-- ============================================================== 4 -->
+<h2 id="s-phase">ติดป้ายเฟสให้ทุกจุด</h2>
+<p><b class="k">ปัญหา</b> PC ต้องรู้ว่าแต่ละจุดอยู่ที่มุมไหนของคลื่นขับ (drive phase) จึงจะ resample เป็น 360 จุดได้ถูกตำแหน่ง</p>
+<p><b class="k">หลักการ</b></p>
+<ul>
+  <li>ทุกครั้งที่ DMA เขียนก้อนข้อมูลเสร็จ interrupt (การขัดจังหวะให้ซีพียูทำงานสั้นๆ ทันที) บันทึกเวลาไว้</li>
+  <li>firmware ลบเวลาด้วยจำนวนการแปลงที่ผ่านไป แล้วเฉลี่ย 64 ก้อนแรก ได้ <code>tConv0</code> คือเวลาของการแปลงครั้งแรกของ burst</li>
+  <li>เวลาเฉลี่ยของจุดที่ <i>j</i> คือ tConv0 + Δ·(2<i>j</i>M + M) แล้วแปลงเป็นเฟสด้วยสูตรใน <a class="ref" href="#s-cores"></a></li>
+  <li>ป้ายนี้วัดเทียบกับจังหวะที่ตาราง DAC เปลี่ยนขั้น แต่เวลาที่ interrupt บันทึกช้ากว่าการแปลงจริงเป็นค่าคงที่
+      ป้ายจึงคลาดจากคลื่นจริงด้วยมุมคงที่ค่าหนึ่ง</li>
+  <li>PC แก้ด้วยการเลื่อนป้ายทุกจุดจน node A = <i>A</i> sin(phase) พอดี (<code>reader.drive_phase_shift</code>)
+      ทำได้เพราะ node A คือคลื่นขับเอง V กับ I ไม่ถูกแตะ</li>
+</ul>
+<pre><span class="src">firmware/esp32/case1/case1_frontend_mf/case1_frontend_mf.ino — loop()</span>    double tUs = tConv0 + usPerConv * (2.0 * j * M + M);       // mean time of point j's samples
+    double rel = tUs - (double)t0us;
+    double phase = fmod(rel, period) / period * 2.0 * PI;</pre>
+<table class="data code-ex">
+<tr><th>บรรทัด</th><th>ทำอะไร</th></tr>
+<tr><td>double tUs = …</td><td>เวลาเฉลี่ยของ M คู่ในจุดที่ j (ตรงกับเส้นประใน <a class="ref" href="#f-trap"></a>)</td></tr>
+<tr><td>double rel = tUs − t0us;</td><td>เวลานับจากจุดเริ่มของคลื่นขับ</td></tr>
+<tr><td>double phase = fmod(…) / period * 2π;</td><td>เศษของคาบ แปลงเป็นมุม 0–2π</td></tr>
+</table>
+<p><b class="k">ตัวเลขจริง</b> ใน capture R 1 kΩ ที่ 1 kHz PC เลื่อนป้ายไป −15.8° ซึ่งเท่ากับราว 44 µs
+ที่ 1 Hz มุมเดียวกันนี้เหลือแค่ราว 0.02° เพราะคาบยาวกว่าพันเท่า</p>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+firmware ติดป้ายเฟสจากเวลาเฉลี่ยของแต่ละจุด ป้ายคลาดเป็นมุมคงที่จากความหน่วงของ interrupt และ PC แก้ด้วยการจัดให้ node A = <i>A</i> sin(phase)</div>
+
+<!-- ============================================================== 5 -->
+<h2 id="s-burst">ส่งเป็น burst และหน้าตาของข้อมูล</h2>
+<p><b class="k">ปัญหา</b> ที่ 1 kHz บอร์ดผลิต 50,000 จุดต่อวินาที แต่สาย USB serial ส่งได้ไม่ถึงหนึ่งในสิบของนั้น</p>
+<p><b class="k">หลักการ</b></p>
+<ul>
+  <li>firmware เก็บลง RAM ก่อน แล้วค่อยพิมพ์: หนึ่งชุดเรียกว่า burst</li>
+  <li>เก็บเกินจำนวนรอบที่ต้องการไป 2 รอบ แล้วพิมพ์เฉพาะรอบเต็ม เพื่อให้ทุก burst เริ่มและจบที่รอบสมบูรณ์</li>
+  <li>หลังเก็บเสร็จอ่านช่องอ้างอิง GPIO32 ทันที (<a class="ref" href="#s-ref-fw"></a>) พิมพ์ meta line (บรรทัดบอกการตั้งค่า) ตามด้วยข้อมูล
+      และปิดด้วยบรรทัด <code># burst=</code></li>
+  <li>พักสาย 500 ms แล้วเริ่ม burst ถัดไป</li>
+  <li>หลังเปลี่ยนความถี่ firmware รอให้วงจรนิ่ง 2 รอบ (อย่างน้อย 50 ms) ก่อนเก็บ เพราะตัวเก็บประจุค่าใหญ่ต้องใช้เวลาชาร์จผ่าน Rr</li>
+</ul>
+<pre><span class="src">hardware/captures/2026-11-27_mf1k_R1k.txt — meta line และแถวแรก</span># drive_freq_hz=1000.0000 lut_size=100 dac_center=132 dac_amplitude_counts=63 A_nominal_v=4.8265 Rr_ohm_placeholder=1000.0000 vref=3.30 dac_bits=8 adc_bits=12 baud=921600 drive_core=0 capture_core=1 frontend_case=1 dac_inverted=1 adc_read=dma_cali1 adc_sample_hz=100000 adc_us_per_conv=10.0000 decim=1 points_per_cycle=50 burst_cycles=32 vi_align=trapezoid lut_mid_step=1 ref_gpio=32 index_wrap=10000 t_us_wrap=100000
+index,t_us,phase_rad,adc_v_counts,adc_i_counts
+9200,77018,0.1176,1837,1877</pre>
+<table class="data code-ex">
+<tr><th>ส่วน</th><th>ความหมาย</th></tr>
+<tr><td># drive_freq_hz=… ref_gpio=32 …</td><td>meta line: ทุกอย่างที่ PC ต้องรู้ เช่น <code>frontend_case=1</code> ทำให้ <code>reader.py</code> เลือกค่าวงจร Case 1 เอง
+และ <code>vi_align=trapezoid</code> บอกว่า V ถูกเฉลี่ยแบบคางหมู</td></tr>
+<tr><td>index</td><td>ลำดับแถว วนที่ 10,000</td></tr>
+<tr><td>t_us</td><td>เวลา (µs) วนที่ 100,000 เพื่อให้แถวสั้น</td></tr>
+<tr><td>phase_rad</td><td>ป้ายเฟส 0–2π แถวติดกันห่างกัน 2π/50 = 0.1257 rad</td></tr>
+<tr><td>adc_v_counts, adc_i_counts</td><td>count ของ node A และ node B (หลังตาราง eFuse)</td></tr>
+</table>
+<p>บรรทัดปิด burst บอกสุขภาพของชุดนั้น เช่น <code># burst=1812 lines=1600 cycles=32 points=1701 decim=1 resyncs=0 timeouts=0 ovf=0 ref_counts=1917.78</code>
+(<code>ovf</code> = buffer ล้น, <code>ref_counts</code> = ค่าของ GPIO32)</p>
+<p><b>คำสั่งทาง serial</b>: <code>f &lt;hz&gt;</code> ตั้งความถี่ (ปัดเป็น 1000/M), <code>n &lt;cycles&gt;</code> ตั้งจำนวนรอบต่อ burst (1–32)
+และ <code>?</code> ถามสถานะ บอร์ดตอบกลับด้วยบรรทัดที่ขึ้นต้น <code># ok</code></p>
+<p><b class="k">ตัวเลขจริง</b></p>
+<ul>
+  <li>serial วิ่งที่ 921,600 baud หรือราว 92,000 ไบต์ต่อวินาที หนึ่งแถวยาวราว 25–28 ไบต์ จึงส่งได้ราว 3,500 แถวต่อวินาที</li>
+  <li>burst ที่ 1 kHz เก็บ 34 รอบ (ราว 34 ms) แล้วพิมพ์ 32 รอบ คือ 1,600 แถว ใช้เวลาราว 0.45 วินาที</li>
+</ul>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+บอร์ดผลิตข้อมูลเร็วกว่าที่ USB ส่งได้ จึงเก็บเป็น burst ลง RAM ก่อนแล้วค่อยพิมพ์ ทุก burst มี meta line นำหน้าและบรรทัดสุขภาพปิดท้าย</div>
+
+<!-- ============================================================== 6 -->
+<h2 id="s-ref-fw">อ่านช่องอ้างอิงหลังทุก burst</h2>
+<p><b class="k">ปัญหา</b> PC ต้องรู้ว่า offset ของบอร์ดเลื่อนไปเท่าไรในช่วงเวลาเดียวกับข้อมูล (<a class="ref" href="#s-ref"></a>)</p>
+<p><b class="k">หลักการ</b></p>
+<ul>
+  <li><code>readRefRaw()</code> เปลี่ยนให้ ADC อ่าน GPIO32 ช่องเดียว เก็บ 2,000 ค่า (ราว 20 ms) หาค่าเฉลี่ย แล้วกลับไปอ่าน V/I เหมือนเดิม</li>
+  <li>ทำทันทีหลังเก็บ burst ก่อนการพิมพ์ที่ช้า ค่าที่ได้จึงตรงกับช่วงเวลาของข้อมูล</li>
+  <li>ค่านี้ผ่าน <code>countsF</code> เหมือนข้อมูล จึงอยู่บนสเกลเดียวกับ <code>adc_v_counts</code> และ <code>adc_i_counts</code></li>
+  <li>การเปลี่ยนช่องเกิดนอกช่วงเก็บ จังหวะของ V และ I จึงไม่ถูกกระทบ</li>
+</ul>
+<p><b class="k">ตัวเลขจริง</b> ใน capture R 1 kΩ ค่าอ้างอิงเลื่อนไป 2.6 counts จากตอน zero-cal ซึ่งเท่ากับราว 24 mV ที่ node
+(<a class="ref" href="#f-adcchain"></a> รวมส่วนนี้ไว้ใน offset แล้ว)</p>
+<div class="box key"><b class="t">firmware รุ่นก่อนหน้า (ยังเก็บไว้เป็นตัวสำรอง)</b>
+<code>case1_frontend</code>: 50 Hz, อ่านทีละครั้ง, ส่งต่อเนื่อง → <code>case1_frontend_1k</code>: 1 kHz, DMA, ส่งเป็น burst →
+<code>case1_frontend_mf</code>: เลือกความถี่ได้ 1 kHz ถึง 1 Hz, เฉลี่ยแบบคางหมูทุก M และมีช่องอ้างอิง GPIO32</div>
+
+<div class="qa"><b class="t">คำถามทบทวน</b>
+<p class="q">1. ถ้าย้าย <code>dacWrite</code> ไปไว้ใน <code>loop()</code> ของ core 1 ด้วย จะเกิดอะไร</p>
+<p class="a">ระหว่างที่ core 1 พิมพ์ข้อมูลทาง serial (ราว 0.45 วินาทีต่อ burst) DAC จะไม่ได้เปลี่ยนค่าตามเวลา คลื่นขับจะสะดุด
+และตัวเก็บประจุค่าใหญ่จะต้องชาร์จใหม่ทุกครั้งที่คลื่นกลับมา ข้อมูลช่วงแรกของ burst จะผิด</p>
+<p class="q">2. ที่ 3 Hz (M = 333) หนึ่งจุดที่ส่งออกเฉลี่ยจากกี่คู่ และกินเวลาเท่าไร</p>
+<p class="a">333 คู่ คู่ละ 20 µs รวมราว 6.7 ms ซึ่งเท่ากับ 1/50 ของคาบ 333 ms พอดี จึงยังได้ 50 จุดต่อรอบ
+และ noise ต่อจุดลดลงราว √333 หรือราว 18 เท่าเทียบกับ 1 kHz</p>
+<p class="q">3. ทำไม PC เลื่อนป้ายเฟสได้โดยไม่ทำให้มุมของ C หรือ L ผิด</p>
+<p class="a">เพราะเลื่อนป้ายของทุกจุดเท่ากัน ทั้ง V และ I ผลต่างเฟสระหว่าง V กับ I จึงไม่เปลี่ยน
+ที่เปลี่ยนคือจุดอ้างอิงศูนย์ ซึ่งตั้งให้ node A = <i>A</i> sin(phase) ตามนิยามของ drive phase</p>
+</div>

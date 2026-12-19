@@ -1,0 +1,19 @@
+200 parts per class through the ranging flow, noisy readings, seed 7
+class                right  REVIEW   wrong  OUT_OF_RANGE   label hidden at F (R reported)
+R good               99.5%    0.5%    0.0%          0.0%    0.0%
+C good               99.5%    0.5%    0.0%          0.0%    0.0%
+C esr                98.6%    1.4%    0.0%          0.0%   29.5% {'GOOD': 46, 'OUT_OF_RANGE': 9, 'REVIEW': 4}
+C leak               92.1%    6.8%    0.0%          1.1%    5.0% {'GOOD': 1, 'FAULTY': 4, 'OUT_OF_RANGE': 5}
+L good               99.5%    0.0%    0.5%          0.0%    1.0% {'GOOD': 1, 'REVIEW': 1}
+L dcr               100.0%    0.0%    0.0%          0.0%    6.0% {'GOOD': 9, 'FAULTY': 3}
+L shorted_turns      80.5%    0.0%    0.0%         19.5%   33.5% {'GOOD': 46, 'FAULTY': 9, 'REVIEW': 12}
+class                right  REVIEW   wrong  OUT_OF_RANGE   at 1 kHz with Rr 1k
+D good               99.0%    1.0%    0.0%          0.0%   100.0%
+D reversed           96.5%    2.5%    1.0%          0.0%   100.0%
+D degraded           98.5%    1.5%    0.0%          0.0%   100.0%
+LED good             98.5%    0.5%    1.0%          0.0%   100.0%
+LED reversed        100.0%    0.0%    0.0%          0.0%   100.0%
+LED degraded         96.0%    4.0%    0.0%          0.0%   100.0%
+Z good              100.0%    0.0%    0.0%          0.0%   100.0%
+Z reversed           97.5%    2.0%    0.5%          0.0%   100.0%
+Z leak               97.5%    1.0%    1.5%          0.0%   100.0%

@@ -1,0 +1,57 @@
+capture                            truth               verdict p_faulty type         value (lock-in)
+2026-11-27_1k_open.txt             - faulty (open)     FAULTY      1.00 LED                           ok
+2026-11-27_1k_R988.txt             R good              GOOD        0.00 R                  988.8 ohm  ok
+2026-11-27_1k_R2k_par_2k.txt       R good              GOOD        0.00 R                  986.5 ohm  ok
+2026-11-27_1k_C100n.txt            C good              GOOD        0.01 C           97.3 nF + 81 ohm  ok
+2026-11-27_1k_D1N4148_fwd.txt      D good              GOOD        0.01 D                             ok
+2026-11-27_1k_D1N4148_rev.txt      D faulty (reversed) FAULTY      0.98 D                             ok
+2026-11-26_50hz_R2k_par_2k.txt     R good              GOOD        0.00 R                  985.1 ohm  ok
+2026-11-27_1k_short.txt            - faulty (short)    FAULTY      1.00 R                             ok
+2026-11-27_1k_C100n_par_2k.txt     C faulty (leak)     FAULTY      0.99 C        93.5 nF || 1922 ohm  ok
+2026-11-27_1k_C100n_ser_988.txt    C faulty (esr)      FAULTY      0.99 C         96.5 nF + 1045 ohm  ok
+2026-11-27_1k_D1N4148_ser_988.txt  D faulty (degraded) FAULTY      0.95 LED                           ok
+2026-11-27_1k_D1N4148_ser_217.txt  D faulty (degraded) FAULTY      1.00 LED                           ok
+2026-11-27_mf1k_C100n_auto.txt     C good              GOOD        0.15 C           99.2 nF + 96 ohm  ok
+2026-11-27_mf1k_R988_auto.txt      R good              GOOD        0.00 R                  996.6 ohm  ok
+2026-11-27_mf1k_short.txt          - faulty (short)    FAULTY      1.00 R                             ok
+2026-11-27_mf1k_LED_fwd.txt        LED good            GOOD        0.01 LED                           ok
+2026-11-27_mf1k_LED_rev.txt        LED faulty (reversed) FAULTY      0.98 LED                           ok
+2026-11-27_mf1k_LED_fwd_ref.txt    LED good            GOOD        0.01 LED                           ok
+2026-11-27_mf1k_R100.txt           R good              GOOD        0.00 R                  101.8 ohm  ok
+2026-11-27_mf1k_R150.txt           R good              GOOD        0.00 R                  149.2 ohm  ok
+2026-11-27_mf1k_R200.txt           R good              GOOD        0.00 R                  196.1 ohm  ok
+2026-11-27_mf1k_R220.txt           R good              GOOD        0.00 R                  221.5 ohm  ok
+2026-11-27_mf1k_R270.txt           R good              GOOD        0.00 R                  273.4 ohm  ok
+2026-11-27_mf1k_R330.txt           R good              GOOD        0.00 R                  332.2 ohm  ok
+2026-11-27_mf1k_R470.txt           R good              GOOD        0.00 R                  468.5 ohm  ok
+2026-11-27_mf1k_R510.txt           R good              GOOD        0.00 R                  517.7 ohm  ok
+2026-11-27_mf1k_R680.txt           R good              GOOD        0.00 R                  684.0 ohm  ok
+2026-11-27_mf1k_R1k.txt            R good              GOOD        0.00 R                  981.6 ohm  ok
+2026-11-27_mf1k_R2k.txt            R good              GOOD        0.00 R                 2019.7 ohm  ok
+2026-11-27_mf1k_R2.2k.txt          R good              GOOD        0.00 R                 2204.0 ohm  ok
+2026-11-27_mf1k_R3.3k.txt          R good              GOOD        0.07 R                 3361.1 ohm  ok
+2026-11-27_mf1k_R4.7k.txt          R good              GOOD        0.00 R                 4636.0 ohm  ok
+2026-11-27_mf1k_R5.1k.txt          R good              GOOD        0.00 R                 5148.9 ohm  ok
+2026-11-27_mf1k_R6.8k.txt          R good              GOOD        0.00 R                 6796.5 ohm  ok
+2026-11-27_mf1k_R20k.txt           R good              GOOD        0.00 R                19546.5 ohm  ok
+2026-11-27_mf1k_R47k.txt           R good              GOOD        0.00 R                45871.2 ohm  ok
+2026-11-27_mf1k_R51k.txt           R good              GOOD        0.00 R                50543.6 ohm  ok
+2026-11-27_mf1k_R68k.txt           R good              GOOD        0.00 R                68686.9 ohm  ok
+2026-11-27_mf1k_R100k.txt          R good              GOOD        0.00 R               100193.5 ohm  ok
+2026-11-27_mf1k_R220k.txt          R good              GOOD        0.00 R               213936.9 ohm  ok
+2026-11-27_mf1k_R300k.txt          R good              GOOD        0.00 R               301757.8 ohm  ok
+2026-11-27_mf1k_R10k.txt           R good              GOOD        0.00 R                10373.7 ohm  ok
+2026-11-27_mf1k_C100n_par_4.7k.txt C faulty (leak)     FAULTY      1.00 C        97.9 nF || 3726 ohm  ok
+2026-11-27_mf1k_C100n_par_10k.txt  C faulty (leak)     FAULTY      1.00 C       104.5 nF || 7219 ohm  ok
+2026-11-27_mf1k_C100n_par_20k.txt  C faulty (leak)     FAULTY      0.88 C      106.4 nF || 11535 ohm  ok
+2026-11-27_mf1k_D1N4148_ser_470.txt D faulty (degraded) FAULTY      1.00 LED                           ok
+2026-11-27_mf1k_D1N4148_ser_680.txt D faulty (degraded) FAULTY      0.99 LED                           ok
+2026-11-27_mf1k_LED_ser_220.txt    LED faulty (degraded) FAULTY      0.94 LED                           ok
+2026-11-27_mf1k_LED_ser_470.txt    LED faulty (degraded) FAULTY      0.95 LED                           ok
+2026-11-27_mf1k_C100n_ser_150.txt  C faulty (esr)      FAULTY      0.91 C         106.4 nF + 214 ohm  ok
+2026-11-27_mf1k_C100n_ser_220.txt  C faulty (esr)      FAULTY      1.00 C         105.5 nF + 302 ohm  ok
+2026-11-27_mf1k_C100n_ser_470.txt  C faulty (esr)      FAULTY      1.00 C         105.2 nF + 531 ohm  ok
+2026-12-03_mf1k_C1n_ser_47k.txt    C faulty (esr)      FAULTY      1.00 C         1.1 nF + 47699 ohm  ok
+
+53/53 verdicts correct; 0 in the review band (p_faulty 0.3-0.7)
+95 % Wilson interval of the accuracy: all 53/53 93.2-100.0 %, good 33/33 89.6-100.0 %, faulty 20/20 83.9-100.0 %

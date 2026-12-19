@@ -1,0 +1,226 @@
+<h1 id="ch-hw">ฮาร์ดแวร์: วงจร Case 1</h1>
+<p class="lead">บทนี้อธิบายวงจรที่อยู่ระหว่าง ESP32 กับชิ้นที่ทดสอบ ซึ่งสร้างบน breadboard (แผงเสียบสายทดลอง) ด้วย op-amp (วงจรขยายสำเร็จรูปในชิป)
+OPA4134PA ตัวเดียว ใช้ไฟ ±15 V จากโมดูล DD1718PA บทนี้เล่าทีละส่วนว่าทำงานอย่างไร และตัวเลขแต่ละตัวมาจากไหน
+ค่าตัวต้านทานที่ใช้คำนวณเป็นค่าที่วัดด้วยมัลติมิเตอร์บนบอร์ดจริง ซึ่ง <code>hardware/reader.py</code> เก็บไว้</p>
+
+<div class="box ask"><b class="t">บทนี้ตอบคำถามอะไร</b>
+<ol>
+  <li>ทำไมต้องขยายสัญญาณจาก DAC ให้แรงขึ้น แล้วค่อยย่อกลับก่อนเข้า ADC</li>
+  <li>วงจรขยาย (ch A) เปลี่ยนแรงดันขั้วเดียวของ DAC เป็นคลื่นที่แกว่งทั้งบวกและลบได้อย่างไร</li>
+  <li>ทำไมต้องมี follower คั่นก่อน divider</li>
+  <li>ขา GPIO32 ต่อไว้ทำอะไร</li>
+  <li>Rr แต่ละตำแหน่งปลอดภัยแค่ไหนถ้าชิ้นที่ทดสอบช็อต</li>
+</ol></div>
+
+<div class="cols">
+<figure id="f-photo" style="flex: 1.05"><img src="img/case1_breadboard.jpg" style="width: 100%">
+<figcaption>สังเกต: วงจรทั้งหมดอยู่บน breadboard แผ่นเดียว op-amp OPA4134PA อยู่ซ้าย โมดูลไฟ DD1718PA อยู่กลาง และ ESP32 อยู่หลัง</figcaption></figure>
+<figure id="f-pinout" style="flex: 1"><img src="img/opa4134_pinout.svg" style="width: 100%">
+<figcaption>สังเกต: ชิปเดียวมี op-amp สี่ตัว (ch A–D) แต่ละตัวมีหน้าที่ของตัวเอง</figcaption></figure>
+</div>
+<p><a class="ref" href="#f-photo"></a> คือบอร์ดจริง OPA4134 มี op-amp สี่ตัวในชิปเดียว (<a class="ref" href="#f-pinout"></a>):</p>
+<ul>
+  <li><b>ch A</b> ขยายคลื่นจาก DAC เป็นแรงดันขับที่ node A (<a class="ref" href="#s-drive"></a>)</li>
+  <li><b>ch B</b> เป็น buffer (ตัวคั่นที่ส่งแรงดันต่อโดยไม่ดึงกระแส) ของแรงดันอ้างอิง V<sub>REF</sub> ราว 1.68 V ซึ่งได้จากการแบ่งครึ่งไฟ 3.3 V ของ ESP32</li>
+  <li><b>ch C</b> และ <b>ch D</b> เป็น follower (ตัวคัดลอกแรงดัน ขาออกเท่ากับขาเข้า) ของ node A และ node B ส่งต่อให้ ADC (<a class="ref" href="#s-return"></a>)</li>
+</ul>
+<p>ชิปนี้รับสัญญาณด้วยทรานซิสเตอร์แบบ FET กระแสที่ไหลเข้าขารับจึงเล็กระดับ pA (พิโคแอมป์) เหมาะกับการอ่าน node ที่อยู่หลัง Rr 100 kΩ</p>
+
+<!-- ============================================================== 1 -->
+<h2 id="s-ampdiv">ขยายก่อน แล้วค่อยย่อกลับ</h2>
+<p><b class="k">ปัญหา</b> DAC ของ ESP32 ออกแรงดันได้แค่ 0–3.3 V ขั้วเดียว ถ้าใช้คลื่นจาก DAC ขับชิ้นส่วนตรงๆ
+แรงดันคร่อมชิ้นส่วนจะไม่มีวันติดลบ ไดโอดจะไม่เคยถูกไบแอสย้อน และครึ่งหนึ่งของ signature หายไป
+ส่วน ADC ก็รับได้แค่ 0–3.3 V เช่นกัน</p>
+<p><b class="k">ภาพ</b> <a class="ref" href="#f-ampdiv"></a> คือไดโอด 1N4148 กับ Rr ตำแหน่ง 1k ที่ขับสองแบบ (คำนวณด้วยสูตรของ synth)
+(ก) ขับจาก DAC ตรงๆ (ข) ขับผ่าน ch A และ (ค) คือรูปเดียวกับ (ข) ตามที่ขา ADC เห็นหลังผ่าน divider</p>
+<figure id="f-ampdiv"><img src="img/ampdiv.svg" style="width: 100%">
+<figcaption>สังเกต: ขับจาก DAC ตรงๆ ได้แค่ขีดสั้นๆ ฝั่งที่ไดโอดนำ (ก) ขับผ่าน ch A ได้ครบทั้งสองฝั่ง (ข)
+และหลัง divider รูปไม่เปลี่ยนเลย ต่างกันแค่หน่วยเล็กลงราว 11 เท่า (ค)</figcaption></figure>
+<p><b class="k">หลักการ</b></p>
+<ul>
+  <li>ทางไป: ch A ลบค่ากลางของ DAC ออก แล้วขยายราว 6 เท่า คลื่นจึงแกว่งรอบ 0 V ทั้งบวกและลบ</li>
+  <li>ทางกลับ: divider (วงจรแบ่งแรงดันด้วยตัวต้านทาน) ย่อแรงดันของ node ลงราว 11 เท่า แล้วยกขึ้นไปอยู่กลางช่วงของ ADC</li>
+  <li>ทั้งสองขั้นเป็นเส้นตรง (ขยายหรือย่อด้วยอัตราคงที่ บวกค่าคงที่) รูปทรงของ signature จึงไม่เปลี่ยน
+      PC คำนวณย้อนกลับเป็นแรงดันของ node ได้ตรงๆ (<a class="ref" href="#ch-reader"></a>)</li>
+</ul>
+<p><b class="k">ตัวเลขจริง</b> คำนวณจากค่าใน firmware และ <code>reader.FrontEnd.case1()</code>:</p>
+<ul>
+  <li>DAC ออก 0.88–2.47 V ไดโอดที่ขับตรงเห็นแค่ 0.58–0.67 V และกระแสไม่เคยติดลบ</li>
+  <li>ผ่าน ch A แรงดันคร่อมไดโอดแกว่งตั้งแต่ −4.66 V จนถึงราว 0.71 V ครบทั้งสองฝั่ง</li>
+  <li>ขา ADC ของ node A อยู่ระหว่าง 1.10 ถึง 1.93 V กลางช่วง 0–3.3 V พอดี</li>
+</ul>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+ch A ขยายคลื่นจาก DAC ให้แกว่งทั้งบวกและลบรอบ 0 V ส่วน divider ย่อกลับให้อยู่ในช่วงที่ ADC อ่านได้
+ทั้งสองขั้นเป็นเส้นตรง รูปทรงจึงไม่เปลี่ยน</div>
+
+<!-- ============================================================== 2 -->
+<h2 id="s-drive">วงจรขับ: difference amplifier (ch A)</h2>
+<p><b class="k">ปัญหา</b> ต้องเปลี่ยนแรงดัน DAC ที่แกว่งรอบราว 1.68 V ให้เป็นคลื่นที่แกว่งรอบ 0 V และใหญ่ขึ้นหลายเท่า ในขั้นเดียว</p>
+<p><b class="k">ภาพ</b> <a class="ref" href="#f-diffamp"></a> ไล่ ch A ทีละขั้นที่จังหวะหนึ่ง ตอน DAC ออก 2.0 V ด้วยค่าตัวต้านทานที่วัดจริง
+วงจรนี้เรียกว่า difference amplifier (วงจรขยายผลต่าง) เพราะขยายผลต่างระหว่าง V<sub>REF</sub> กับ DAC</p>
+<figure id="f-diffamp"><img src="img/diffamp.svg" style="width: 100%">
+<figcaption>สังเกต: DAC สูงกว่าขา − อยู่ 0.57 V กระแสที่เกิดขึ้นไหลต่อผ่าน R<sub>f</sub> ซึ่งใหญ่กว่า R1 ราว 6 เท่า
+แรงดันตกคร่อม R<sub>f</sub> จึงใหญ่ราว 6 เท่าด้วย และ node A ลงไปติดลบ (คำนวณจากค่าตัวต้านทานที่วัดจริง)</figcaption></figure>
+<p><b class="k">หลักการ</b></p>
+<ul>
+  <li>ขา + ได้แรงดันคงที่จาก V<sub>REF</sub> ที่ถูกแบ่งด้วย R2 กับ R5 + R6</li>
+  <li>op-amp ปรับขาออกจนแรงดันที่ขา − เท่ากับขา + เสมอ เรียกว่า virtual short (สองขาเท่ากันทั้งที่ไม่ได้ต่อถึงกัน)</li>
+  <li>DAC กับขา − ต่างกันเท่าไร กระแสก็ไหลผ่าน R1 ตามนั้น และกระแสก้อนเดียวกันต้องไหลต่อผ่าน R<sub>f</sub> ไปที่ขาออก
+      (ขา − ไม่รับกระแส)</li>
+  <li>node A จึงเท่ากับแรงดันขา − ลบด้วยแรงดันที่ตกคร่อม R<sub>f</sub>: DAC ขึ้นเมื่อไร node A ลง วงจรนี้<b>กลับเฟส</b></li>
+  <li>ถ้าตัวต้านทานสองฝั่งได้สัดส่วนเท่ากัน (R<sub>f</sub>/R1 = (R5 + R6)/R2) node A เป็น 0 V พอดีตอน DAC เท่ากับ V<sub>REF</sub></li>
+</ul>
+<div class="skip">
+<p>ให้ R<sub>in</sub> = R1 = R2 และ R<sub>f</sub> = R3 + R4 = R5 + R6 จะได้</p>
+<div class="eq"><i>V</i><sub>+</sub> = <i>V</i><sub>REF</sub> · <i>R</i><sub>f</sub> / (<i>R</i><sub>in</sub> + <i>R</i><sub>f</sub>),&nbsp;&nbsp;&nbsp;
+<i>V</i><sub>−</sub> = <i>V</i><sub>+</sub>,&nbsp;&nbsp;&nbsp;
+(<i>V</i><sub>DAC</sub> − <i>V</i><sub>−</sub>)/<i>R</i><sub>in</sub> = (<i>V</i><sub>−</sub> − <i>V</i><sub>A</sub>)/<i>R</i><sub>f</sub></div>
+<div class="eq">⇒&nbsp;&nbsp;<i>V</i><sub>A</sub> = (<i>R</i><sub>f</sub> / <i>R</i><sub>in</sub>) · (<i>V</i><sub>REF</sub> − <i>V</i><sub>DAC</sub>)</div>
+<p>firmware เขียนตาราง sine กลับด้านเพื่อแก้การกลับเฟส node A จึงได้ +<i>A</i> sin(drive phase) ตรงกับที่ synth ใช้
+ถ้าไม่กลับ ทุกจุดจะติดป้ายเฟสผิดไป 180°</p>
+<pre class="wide"><span class="src">firmware/esp32/case1/case1_frontend_mf/case1_frontend_mf.ino — setup()</span>  for (int i = 0; i < LUT_SIZE; i++) {
+    float angle = 2.0f * PI * (i + 0.5f) / LUT_SIZE;   // value at the step's middle
+    int v = DAC_CENTER - (int)roundf(DAC_AMPLITUDE_COUNTS * sinf(angle));   // minus: channel A inverts
+    sineLUT[i] = (uint8_t)constrain(v, 0, 255);
+  }</pre>
+<table class="data code-ex">
+<tr><th>บรรทัด</th><th>ทำอะไร</th></tr>
+<tr><td>for (int i = 0; i &lt; LUT_SIZE; i++)</td><td>สร้างตาราง sine ทีละขั้น (LUT = lookup table ตารางค่าที่คำนวณไว้ล่วงหน้า)</td></tr>
+<tr><td>float angle = …</td><td>มุมตรงกลางของขั้นที่ i</td></tr>
+<tr><td>int v = DAC_CENTER - …</td><td>ค่ากลาง <b>ลบ</b>ด้วย sine: ลบเพราะ ch A กลับเฟส node A จึงออกมาเป็น +sine</td></tr>
+<tr><td>sineLUT[i] = (uint8_t)constrain(v, 0, 255)</td><td>ตัดให้อยู่ในช่วงที่ DAC 8 บิตรับได้ แล้วเก็บลงตาราง</td></tr>
+</table>
+</div>
+<p><b class="k">ตัวเลขจริง</b></p>
+<ul>
+  <li>ตามแบบ gain = 61k/10k = 6.1 แต่ตัวต้านทานที่ใส่จริงให้ R<sub>f</sub>/R1 = 59.53k/10.05k = <b>5.92</b>
+      ค่านี้อยู่ใน firmware เป็น <code>FRONTEND_GAIN</code> (ค่าขยายของวงจรขับ) แต่ใช้แค่คำนวณค่าประมาณ เพราะ PC วัดแอมพลิจูดจริงจาก node A ทุกครั้ง</li>
+  <li>DAC 1 ขั้นวัดได้ราว 12.7 mV จึงเท่ากับราว 75 mV ที่ node A</li>
+  <li>ตอนตั้ง DAC ไว้ที่ 128 (กลางช่วง 0–255) node A ค้างที่ +0.27 V เพราะ DAC กับ V<sub>REF</sub> ไม่ตรงกันพอดี
+      firmware จึงใช้ค่ากลาง <code>DAC_CENTER = 132</code></li>
+  <li>แอมพลิจูด 63 ขั้น (<code>DAC_AMPLITUDE_COUNTS</code>) ให้ <i>A</i> ที่วัดจริงราว <b>4.66 V</b> อยู่ในช่วง 4.3–5.0 V ที่ synth เทรนไว้</li>
+  <li>วงจรขับได้ถึงราว ±9.8 V ถ้าใช้ DAC เต็มช่วง แต่ไม่ใช้ เพราะหัวเข่าของไดโอดจะหลุดจากข้อมูลเทรน (<a class="ref" href="#s-nonlinear"></a>)</li>
+</ul>
+<div class="box warn"><b class="t">ระวัง: ขา + ต้องมีตัวต้านทานลง GND ด้วย</b>
+ถ้าต่อ V<sub>REF</sub> เข้าขา + ตรงๆ โดยไม่มี R5 + R6 ขาออกจะค้างที่ราว +1.68 V แทน 0 V
+วงจรที่ถูกต้องคือ difference amplifier เต็มรูปแบบข้างบน ซึ่งทั้งสองฝั่งมีตัวต้านทานสัดส่วนเท่ากัน</div>
+<figure id="f-schem"><img src="img/case1_schematic.png" style="width: 92%">
+<figcaption>สังเกต: ตัวต้านทานส่วนใหญ่มีค่าตามแบบและค่าที่วัดได้จริงในวงเล็บ เช่น divider ใช้ 20k (วัดได้ราว 19.4k) ป้ายบางป้ายเป็นค่าตามแบบ: V<sub>REF</sub> วัดจริงได้ 1.68 V และ C5/C6 ที่ใส่อยู่คือ 1 nF</figcaption></figure>
+<p><a class="ref" href="#f-schem"></a> คือ schematic (แผนผังวงจร) ทั้งบอร์ด ch A อยู่ซ้ายล่าง ทางกลับ ch C และ ch D อยู่แถวล่างสุด</p>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+node A = 5.92 × (V<sub>REF</sub> − V<sub>DAC</sub>) วงจรนี้กลับเฟส firmware จึงเขียนตาราง sine กลับด้าน
+DAC_CENTER 132 ทำให้ node A อยู่ที่ 0 V ตอนไม่มีสัญญาณ และ <i>A</i> ที่ใช้จริงราว 4.66 V</div>
+
+<!-- ============================================================== 3 -->
+<h2 id="s-return">ทางกลับ: follower + divider (ch C และ ch D)</h2>
+<p><b class="k">ปัญหา</b> node A แกว่งได้ถึง ±4.66 V และถ้า op-amp อิ่มตัว (ขาออกชนเพดานไฟเลี้ยง) อาจถึงราว ±13.5 V
+แต่ขา ADC รับได้แค่ 0–3.3 V ทางกลับจึงต้องย่อและยกระดับแรงดัน และต้องไม่ดึงกระแสออกจาก node</p>
+<p><b class="k">ภาพ</b> <a class="ref" href="#f-follower"></a> คือ R 100 kΩ ที่ Rr ตำแหน่ง 100k (คำนวณ)
+เทียบกระแสที่ PC คำนวณจาก node B เมื่อมี follower คั่น กับเมื่อต่อ divider ที่ node B ตรงๆ</p>
+<figure id="f-follower"><img src="img/follower.svg" style="width: 96%">
+<figcaption>สังเกต: มี follower V<sub>B</sub>/Rr ทับกระแสจริงพอดี ไม่มี follower กระแสส่วนหนึ่งไหลเข้า divider แทน Rr
+และ divider ยังดัน node B ขึ้นเอง V<sub>B</sub>/Rr จึงผิดทั้งขนาดและระดับ เส้นใน (ข) จึงเอียงผิดไปราวครึ่งหนึ่ง</figcaption></figure>
+<p><b class="k">หลักการ</b></p>
+<ul>
+  <li>follower (ch C, ch D) คัดลอกแรงดันของ node ไปที่ขาออก แต่แทบไม่ดึงกระแสจาก node
+      กระแสทั้งหมดที่ผ่าน DUT จึงไหลผ่าน Rr และ I = V<sub>B</sub>/Rr เป็นจริง</li>
+  <li>divider ต่อหลัง follower ใช้ตัวต้านทานสามตัวต่อขา: จากขาออกของ follower ผ่าน <i>r</i><sub>in</sub> (100k) มาที่ขา ADC,
+      จาก 3V3 ผ่าน <i>r</i><sub>up</sub> (20k) มาที่ขาเดียวกัน และจากขาลง GND ผ่าน <i>r</i><sub>dn</sub> (20k)</li>
+  <li>ผลคือแรงดันที่ขา = <i>g</i> × แรงดันของ node + <i>V</i><sub>off</sub> เมื่อ <i>g</i> (อัตราย่อ) ราว 0.088
+      และ <i>V</i><sub>off</sub> (ระดับที่ยกขึ้น) ราว 1.5 V</li>
+  <li>PC แปลงกลับด้วย แรงดันของ node = (แรงดันที่ขา − <i>V</i><sub>off</sub>) / <i>g</i> (<code>reader.FrontEnd.node_from_pin</code>)</li>
+</ul>
+<div class="skip">
+<p>กฎกระแสของ Kirchhoff (กระแสที่ไหลเข้าจุดหนึ่งรวมกันเป็นศูนย์) ที่ขา ADC:</p>
+<div class="eq">(<i>V</i><sub>node</sub> − <i>V</i><sub>p</sub>)/<i>r</i><sub>in</sub> + (<i>V</i><sub>s</sub> − <i>V</i><sub>p</sub>)/<i>r</i><sub>up</sub> − <i>V</i><sub>p</sub>/<i>r</i><sub>dn</sub> = 0</div>
+<div class="eq">⇒&nbsp;&nbsp;<i>V</i><sub>p</sub> = <i>g</i> · <i>V</i><sub>node</sub> + <i>V</i><sub>off</sub>,&nbsp;&nbsp;&nbsp;
+<i>g</i> = (1/<i>r</i><sub>in</sub>) / Σ,&nbsp;&nbsp;&nbsp;<i>V</i><sub>off</sub> = <i>V</i><sub>s</sub> (1/<i>r</i><sub>up</sub>) / Σ,&nbsp;&nbsp;&nbsp;
+Σ = 1/<i>r</i><sub>in</sub> + 1/<i>r</i><sub>up</sub> + 1/<i>r</i><sub>dn</sub></div>
+<p><i>V</i><sub>p</sub> คือแรงดันที่ขา และ <i>V</i><sub>s</sub> คือไฟ 3V3 นี่คือสูตรใน <code>reader.FrontEnd.gain_of</code> และ <code>offset_of</code> พอดี</p>
+<p>ถ้าไม่มี follower divider ที่ห้อยอยู่ที่ node B ทำตัวเหมือนแหล่งจ่าย 1.66 V ที่ต่อผ่านความต้านทานราว 111 kΩ
+(Thevenin equivalent: ยุบวงจรทั้งก้อนเป็นแหล่งจ่ายหนึ่งตัวกับตัวต้านทานหนึ่งตัว) ซึ่งพอๆ กับ Rr 100 kΩ เอง
+กระแสจึงแยกไปทาง divider ได้มาก (<code>FrontEnd.dut</code> มีเทอมแก้ตรงนี้สำหรับบอร์ดที่ไม่มี follower แต่ Case 1 ตั้ง <code>buffered=True</code>)</p>
+</div>
+<p><b class="k">ตัวเลขจริง</b> ตัวต้านทานที่วัดได้ต่างกันเล็กน้อยระหว่างสองช่อง <code>reader.FrontEnd.case1()</code> จึงเก็บแยกกัน:</p>
+<ul>
+  <li>ch C (node A): 100k / 19.38k / 19.43k ได้ <i>g</i> = 0.08844</li>
+  <li>ch D (node B): 101k / 19.48k / 19.51k ได้ <i>g</i> = 0.08802</li>
+  <li>ทั้งสองช่องได้ <i>V</i><sub>off</sub> = 1.515 V ที่ไฟ 3V3 วัดได้ 3.32 V</li>
+  <li>ADC 12 บิต 1 count ราว 0.81 mV ที่ขา หารด้วย <i>g</i> ได้ราว 9.1 mV ที่ node หรือราว 0.2 % ของ <i>A</i></li>
+</ul>
+<div class="tbl" id="t-range"><div class="tcap">แรงดันของ node → แรงดันที่ขา ADC (ch C) จากสูตรข้างบน</div>
+<table class="data">
+<tr><th>แรงดันของ node</th><th class="n">−13.5 V (อิ่มตัว)</th><th class="n">−10 V</th><th class="n">−4.66 V</th><th class="n">0 V</th><th class="n">+4.66 V</th><th class="n">+10 V</th><th class="n">+13.5 V</th></tr>
+<tr><td>ขา ADC</td><td class="n">0.32 V</td><td class="n">0.63 V</td><td class="n">1.10 V</td><td class="n">1.515 V</td><td class="n">1.93 V</td><td class="n">2.40 V</td><td class="n">2.71 V</td></tr>
+</table></div>
+<p><a class="ref" href="#t-range"></a> แสดงว่าแม้ op-amp อิ่มตัว ขา ADC ก็ยังอยู่ใน 0.32–2.71 V ไม่เกินที่ ESP32 ทนได้
+และช่วงใช้งานจริง (1.10–1.93 V) อยู่กลางช่วงที่ ADC ของ ESP32 อ่านได้เป็นเส้นตรงดี</p>
+<p>หน้า ADC แต่ละขามีตัวเก็บประจุ 1 nF ลง GND (C5 และ C6) รวมกับความต้านทานของ divider ที่ขา (ราว 8.8 kΩ) เป็น low-pass filter
+(ตัวกรองที่ปล่อยความถี่ต่ำผ่าน) ความถี่ตัดราว 18 kHz พอกรอง noise จากการสวิตช์ของ DD1718PA โดยไม่กระทบคลื่น 1 kHz
+สองช่องต้องใช้ค่าเดียวกันเสมอ ไม่อย่างนั้นสองช่องหน่วงเวลาไม่เท่ากัน และเกิดเฟสปลอมระหว่าง V กับ I</p>
+<div class="box why"><b class="t">ทำไม divider ใช้ 100k กับ 20k</b>
+อัตราส่วนนี้ย่อ ±13.5 V (ตอน op-amp อิ่มตัว) ให้ยังอยู่ในช่วงที่ขา ADC ทนได้ และย่อ ±4.66 V ให้อยู่กลางช่วงที่ ADC เป็นเส้นตรง
+ตัวต้านทานแต่ละตัวคลาดจากค่าบนตัวได้ แต่ PC ใช้ค่าที่วัดจริงในการแปลงกลับ ผลจึงไม่ขึ้นกับความคลาดนั้น</div>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+follower คั่นไม่ให้ divider ดึงกระแสจาก node B กระแสที่คำนวณจึงถูก divider ย่อแรงดันของ node ราว 11 เท่า (<i>g</i> ≈ 0.088)
+แล้วยกขึ้นไปรอบ 1.5 V PC แปลงกลับด้วยค่าตัวต้านทานที่วัดจริงของแต่ละช่อง</div>
+
+<!-- ============================================================== 4 -->
+<h2 id="s-ref">ช่องอ้างอิง offset (GPIO32)</h2>
+<p><b class="k">ปัญหา</b> ระหว่างวัด พบว่า offset (แรงดันที่อ่านได้ตอน node เป็น 0 V) ของทั้งสอง node เลื่อนได้ราว 0.25 V ภายในไม่กี่นาที
+และเลื่อนไปทางเดียวกัน ถ้าไม่แก้ signature จะลอยออกจากศูนย์ เหมือนที่เห็นใน <a class="ref" href="#f-divider"></a> (ค)</p>
+<p><b class="k">หลักการ</b></p>
+<ul>
+  <li>สาเหตุที่น่าจะเป็น (ยังไม่พิสูจน์): ไฟ 3V3 ที่เลี้ยง divider ขยับ แต่ ADC วัดเทียบกับแรงดันอ้างอิงภายในของมันเอง ไม่ได้วัดเทียบ 3V3
+      (ไม่ใช่ ratiometric คือไม่ได้วัดเป็นสัดส่วนของไฟเลี้ยง)</li>
+  <li>จากสูตรของ divider ถ้า 3V3 ขยับ 10 mV ขา ADC ขยับราว 4.6 mV</li>
+  <li>ขา ADC ขยับเท่านั้นเท่ากับ node ขยับราว 52 mV</li>
+  <li>ทางแก้คือ divider ชุดที่สาม ซึ่งเหมือนของ ch C และ ch D ทุกอย่าง แต่ขาเข้าต่อ GND และต่อเข้า GPIO32
+      มันจึงอ่านได้เท่ากับที่ช่อง V และ I จะอ่านได้ตอน node เป็น 0 V พอดี</li>
+  <li>firmware อ่านช่องนี้หลังทุก burst (การเก็บข้อมูลหนึ่งชุดต่อเนื่องกัน) และ PC ลบส่วนที่มันเลื่อนไปจากตอน zero-cal ออกจากทั้งสองช่อง
+      (<a class="ref" href="#s-zero"></a> และ <a class="ref" href="#s-drift"></a>)</li>
+</ul>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+GPIO32 อ่าน divider ที่ขาเข้าต่อ GND จึงบอกได้ว่า offset ของบอร์ดเลื่อนไปเท่าไร PC ใช้ค่านี้ลบ offset ที่เลื่อนออกจากทั้งสองช่อง</div>
+
+<!-- ============================================================== 5 -->
+<h2 id="s-power">ไฟเลี้ยง และตำแหน่งของ Rr</h2>
+<p><b class="k">ปัญหา</b> op-amp ต้องการไฟ ±15 V แต่บอร์ดมีแค่ไฟ 5 V จาก USB และถ้า DUT ช็อต กระแสทั้งหมดจะไหลผ่าน Rr
+Rr ที่เล็กเกินไปจะดึงกระแสเกินที่ op-amp จ่ายได้</p>
+<p><b class="k">หลักการ</b></p>
+<ul>
+  <li>ไฟ 5 V จาก USB ผ่านขา VIN ของ ESP32 และไดโอด Schottky 1N5819 (กันไฟย้อน) เข้าโมดูล DD1718PA ซึ่งแปลงเป็น ±15 V</li>
+  <li>ทุกรางไฟมีตัวเก็บประจุ 0.1 µF ชิดขา op-amp และ GND ทุกส่วนมาบรรจบที่จุดเดียว เพื่อลด noise</li>
+  <li>Rr เลือกได้สี่ตำแหน่งด้วยสายจัมเปอร์ ค่าที่ใช้คำนวณคือค่าที่วัดได้ในวงจร รวมสายและหน้าสัมผัส ไม่ใช่ค่าบนตัวต้านทาน</li>
+  <li>ถ้า DUT ช็อต กระแสสูงสุดคือ <i>A</i>/Rr ต้องไม่เกินที่ OPA4134 จ่ายได้ (ราว 35 mA)</li>
+</ul>
+<p><b class="k">ตัวเลขจริง</b></p>
+<ul>
+  <li>DD1718PA วัดได้ +15.37 V และ −15.98 V ตอนไม่มีโหลด OPA4134 ทนได้ถึง ±18 V</li>
+  <li>ค่า Rr ในวงจรเก็บไว้ที่ <code>autorange.DEFAULT_RR_VALUES</code> และ <code>collect.RR_ACTUAL</code> (<a class="ref" href="#t-rr"></a>)</li>
+</ul>
+<div class="tbl" id="t-rr"><div class="tcap">ตำแหน่ง Rr บนบอร์ด และกระแสสูงสุดถ้า DUT ช็อต ที่ <i>A</i> = 4.66 V</div>
+<table class="data">
+<tr><th>ตำแหน่ง</th><th class="n">ค่าในวงจร</th><th class="n">กระแสตอนช็อต</th><th>หมายเหตุ</th></tr>
+<tr><td>220</td><td class="n">217.6 Ω</td><td class="n">21 mA</td><td>สำหรับ C ค่าใหญ่ ใช้ได้เพราะ <i>A</i> ไม่เกิน 5 V</td></tr>
+<tr class="hl"><td>1k</td><td class="n">1022 Ω</td><td class="n">4.6 mA</td><td>ตำแหน่งเริ่มต้น และตำแหน่งที่ใช้วัดไดโอด LED และซีเนอร์</td></tr>
+<tr><td>10k</td><td class="n">10290 Ω</td><td class="n">0.45 mA</td><td></td></tr>
+<tr><td>100k</td><td class="n">101300 Ω</td><td class="n">0.05 mA</td><td></td></tr>
+</table></div>
+<p>ไม่ใส่ Rr 100 Ω เพราะถ้า DUT ช็อตที่ <i>A</i> = 4.66 V จะดึงราว 47 mA เกินที่ OPA4134 จ่ายได้
+ตำแหน่ง 220 ก็เช่นกัน ถ้าวันหนึ่งขับแรงถึง ±10 V จะดึงราว 46 mA ต้องเลิกใช้ตำแหน่งนี้</p>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+ไฟ ±15 V มาจาก USB ผ่าน DD1718PA Rr มีสี่ตำแหน่ง (217.6 Ω ถึง 101.3 kΩ) และทุกตำแหน่งจำกัดกระแสตอนช็อตให้ไม่เกินราว 21 mA ที่ <i>A</i> 4.66 V</div>
+
+<div class="qa"><b class="t">คำถามทบทวน</b>
+<p class="q">1. ถ้าถอด follower ของ node B ออก แล้วต่อ divider ที่ node B ตรงๆ เครื่องจะวัด R 100 kΩ ที่ตำแหน่ง 100k ผิดอย่างไร</p>
+<p class="a">divider ทำตัวเหมือนแหล่งจ่ายราว 1.66 V ผ่านราว 111 kΩ ซึ่งพอๆ กับ Rr กระแสส่วนหนึ่งจึงไหลเข้า divider แทน Rr
+และ node B ถูกดันขึ้นเอง V<sub>B</sub>/Rr ที่ยอดได้ราว 21 µA ขณะที่กระแสจริงราว 25 µA และยังมีกระแสปลอมราว 5 µA ตอนไม่มีสัญญาณ
+ความชันของ signature จึงเหลือราวครึ่งเดียว (<a class="ref" href="#f-follower"></a>)</p>
+<p class="q">2. ทำไม firmware เขียนตาราง sine ด้วย DAC_CENTER ลบ sine แทนที่จะบวก</p>
+<p class="a">ch A เป็น difference amplifier ที่กลับเฟส: DAC ขึ้น node A ลง การเขียนตารางกลับด้านทำให้ node A ออกมาเป็น +<i>A</i> sin(drive phase)
+ตรงกับที่ synth และ PC ใช้ ถ้าไม่กลับ ทุกจุดจะติดป้ายเฟสผิดไป 180°</p>
+<p class="q">3. ถ้าอยากวัดตัวต้านทานค่าต่ำลง แล้วใส่ Rr 100 Ω เพิ่ม จะมีปัญหาอะไร</p>
+<p class="a">ถ้า DUT ช็อต กระแสจะเป็น 4.66 V / 100 Ω ราว 47 mA เกินที่ OPA4134 จ่ายได้ (ราว 35 mA)
+ขาออกจะอิ่มตัว คลื่นขับผิดรูป และ op-amp ร้อน</p>
+</div>

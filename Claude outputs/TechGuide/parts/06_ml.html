@@ -1,0 +1,239 @@
+<h1 id="ch-ml">Machine Learning: จากรูปทรงเป็นคำตัดสิน</h1>
+<p class="lead">ฝั่ง ML อยู่ใน <code>vi_ml/</code> ทั้งหมด และมีสองเส้นทาง <b>ตอนเทรน</b>: synth.py สร้างข้อมูล → calibrate → features → train.py เทรนแล้วบันทึกโมเดล
+<b>ตอนใช้งาน</b>: raw dict จากบอร์ด → calibrate → features → verify.py โหลดโมเดลมาตัดสิน
+ขั้น calibrate กับ features เป็นโค้ดชุดเดียวกันทั้งสองทาง (golden rule) บทนี้อธิบายทีละไฟล์</p>
+
+<div class="box ask"><b class="t">บทนี้ตอบคำถามอะไร</b>
+<ol>
+  <li>ข้อมูลที่ใช้เทรนมาจากไหน ในเมื่อไม่มีของเสียจริงเป็นพันชิ้น</li>
+  <li>signature 360 จุดกลายเป็นตัวเลข 14 ตัวได้อย่างไร และแต่ละตัวบอกอะไร</li>
+  <li>Random Forest ตัดสินอย่างไร และ p_faulty มาจากไหน</li>
+  <li>ทำไมโมเดลบอกชนิดและโมเดล anomaly เทรนด้วยของดีอย่างเดียว</li>
+  <li>เทียบกับโมเดลแบบอื่นแล้วเป็นอย่างไร</li>
+</ol></div>
+
+<!-- ============================================================== 1 -->
+<h2 id="s-synth">ข้อมูลสำหรับเทรน: <code>synth.py</code></h2>
+<p><b class="k">ปัญหา</b> ไม่มีชุดข้อมูล V-I signature สาธารณะ และของเสียจริงหายาก การวัดของจริงให้ครบทุกชนิด ทุกค่า และทุก fault ทำไม่ได้</p>
+<p><b class="k">ภาพ</b> synth เหมือนเครื่องจำลองการบิน: จำลองทั้งชิ้นส่วน (ด้วยสมการฟิสิกส์) และบอร์ด (ด้วยความไม่สมบูรณ์ที่วัดได้จริง)
+ได้ข้อมูลกี่พันตัวก็ได้ มี label ถูกเสมอ แล้วค่อยตรวจกับของจริงทีหลัง (<a class="ref" href="#ch-results"></a>)</p>
+<p><b class="k">หลักการ</b> <code>generate_sample</code> สร้างตัวอย่างหนึ่งตัวในสามขั้น:</p>
+<ol>
+  <li><b>สุ่มคลื่นขับ</b> (<code>draw_drive</code>): แอมพลิจูด <i>A</i> และฮาร์มอนิกเล็กๆ ของ DAC</li>
+  <li><b>สร้างคลื่นอุดมคติ</b> (<code>generate_ideal</code>) บนกริดเฟส 720 จุด:
+    <ul>
+      <li>R, C, L: สุ่มค่าแบบ log-uniform (ทุกทศนิยมมีโอกาสเท่ากัน) แล้วเลือกความถี่และ Rr ด้วย <code>tester_range</code>
+          ซึ่งเป็นตรรกะเดียวกับที่ <code>hardware/autorange.py</code> รันบนบอร์ด (<a class="ref" href="#ch-auto"></a>)</li>
+      <li>ไดโอด, LED, ซีเนอร์: แก้ load line ทีละจุด (<a class="ref" href="#s-nonlinear"></a>) ที่ 1 kHz กับ Rr 1k เสมอ</li>
+      <li>เก็บเฉพาะ fault ที่<b>มองเห็นได้</b>ตรงที่เครื่องวัด (<code>visible_at</code>, <a class="ref" href="#s-faults"></a>)</li>
+    </ul></li>
+  <li><b>จำลองบอร์ด</b> (<code>board_capture</code>): แปลงเป็นแรงดัน node A และ node B ใส่ความไม่สมบูรณ์ของบอร์ด สุ่มจุดแบบ firmware
+      แล้วคำนวณ v = a − b, i = b/Rr แบบที่ reader ทำ</li>
+</ol>
+<p><b class="k">ตัวเลขจริง</b> (จาก <code>vi_ml/synth.py</code>)</p>
+<ul>
+  <li><code>train.build_xy()</code> เรียก <code>make_dataset(n_good=1200, n_faulty=1200, seed=0)</code>: หกชนิด ชนิดละ 1,200 ตัวดีกับ 1,200 ตัวเสีย รวม 14,400 ตัว</li>
+  <li>ค่าที่สุ่ม: R 100 Ω–300 kΩ, C 1 nF–1 mF, L 10 mH–10 H</li>
+  <li>ไดโอด: 25 % เป็น Schottky (<i>V</i><sub>f</sub> 0.25–0.45 V) ที่เหลือเป็นซิลิคอน (<i>V</i><sub>f</sub> 0.55–0.75 V)</li>
+  <li>LED: <i>V</i><sub>f</sub> 1.6–3.2 V (แดงถึงน้ำเงินหรือขาว)</li>
+  <li>ซีเนอร์: <i>V</i><sub>z</sub> 2.4–3.9 V ตาม datasheet 1N5221B–1N5228B และต้องไม่เกิน <i>A</i>/1.3 เพื่อให้เห็นหัวเข่าฝั่งย้อน</li>
+</ul>
+<div class="tbl" id="t-hw"><div class="tcap">ความไม่สมบูรณ์ของบอร์ดที่ synth จำลอง (<code>synth.HW</code>) แต่ละตัวสุ่มในช่วงที่ครอบบอร์ดจริง</div>
+<table class="data">
+<tr><th>พารามิเตอร์</th><th>ค่า</th><th>ความหมายและที่มา</th></tr>
+<tr><td><code>A_range</code></td><td>4.3–5.0 V</td><td>แอมพลิจูดที่ node A (บอร์ดขับราว 4.66 V)</td></tr>
+<tr><td><code>node_lsb_v</code></td><td>9.1 mV</td><td>1 count ของ ADC ที่ node</td></tr>
+<tr><td><code>noise_counts</code>, <code>noise_floor_counts</code></td><td>σ 3–14 count ÷ √M, พื้น 1–2.5 count</td><td>noise ต่อจุด ลดตามจำนวนคู่ที่ firmware เฉลี่ย (<a class="ref" href="#s-trap"></a>)</td></tr>
+<tr><td><code>offset_frac</code></td><td>0.5–5 % ของ A</td><td>offset ที่เหลือหลัง zero-cal (capture จริงบางชุดค้างถึงราว 0.3 V)</td></tr>
+<tr><td><code>crosstalk</code></td><td>0–0.5 %</td><td>สัญญาณจาก node A รั่วเข้าช่อง I (วัดจริง 0.07–0.2 %)</td></tr>
+<tr><td><code>skew_deg</code></td><td>σ 0.5°</td><td>ช่อง I เหลื่อมเวลาจากช่อง V</td></tr>
+<tr><td><code>phase_offset_deg</code></td><td>±1°</td><td>ป้ายเฟสคลาดที่เหลือหลัง reader จัดเฟส</td></tr>
+<tr><td><code>amp_err</code></td><td>σ 2 %</td><td>ความคลาดของ A ที่วัดได้</td></tr>
+<tr><td><code>samples_per_cycle</code>, <code>locked_prob</code></td><td>40–60 จุด, 0.8</td><td>80 % ของตัวอย่างสุ่มตกที่เฟสเดิมทุกรอบ แบบบอร์ดจริง</td></tr>
+<tr><td><code>jitter_us</code></td><td>σ 0.8 µs</td><td>เวลาสุ่มของแต่ละจุดคลาดเล็กน้อย</td></tr>
+<tr><td><code>spike_rate</code>, <code>spike_counts</code></td><td>0–1 % ของจุด, 40–110 count</td><td>ADC กระโดดเป็นบางจุด</td></tr>
+<tr><td><code>drive_harmonics</code>, <code>adc_inl_counts</code></td><td>0–0.6 % ของ A, 0–4 count</td><td>คลื่นขับไม่ใช่ sine บริสุทธิ์ และ ADC ไม่เป็นเส้นตรง</td></tr>
+</table></div>
+<div class="box why"><b class="t">ทำไมต้องจำลองบอร์ดด้วย</b>
+ข้อมูลจำลองที่สะอาดเกินไปทำให้โมเดลเห็นของจริงเป็นของแปลก ตัวอย่างหนึ่ง: บอร์ดจริงสุ่ม 50 จุดที่เฟสเดิมทุกรอบ จึงเติมแค่ 50 จาก 360 ช่อง
+ถ้า synth สุ่มเฟสกระจาย feature <code>n_segments</code> ของจริงกับของจำลองจะต่างกันหลายเท่า <code>locked_prob</code> มีไว้ปิดช่องนี้
+ทุกค่าใน <a class="ref" href="#t-hw"></a> จึงต้องเทียบกับบอร์ดจริงเสมอ (<code>docs/research/2026-12-10_board_tolerance.md</code>)</div>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+synth สร้าง 14,400 ตัวอย่างจากสมการฟิสิกส์ เลือกความถี่และ Rr ด้วยตรรกะเดียวกับเครื่อง และใส่ความไม่สมบูรณ์ที่วัดได้จากบอร์ดจริง</div>
+
+<!-- ============================================================== 2 -->
+<h2 id="s-calibrate"><code>calibrate.py</code>: 360 จุดตามเฟสของตัวขับ</h2>
+<p><b class="k">ปัญหา</b> capture แต่ละชุดมีจำนวนจุดไม่เท่ากันและมีหลายรอบซ้อนกัน แต่โมเดลต้องการ input ขนาดคงที่</p>
+<p><b class="k">ภาพ</b> <a class="ref" href="#f-resample"></a> คือ C 100 nF จริงผ่านสองขั้นของ <code>calibrate()</code></p>
+<figure id="f-resample"><img src="img/resample.svg" style="width: 100%">
+<figcaption>สังเกต: ข้อมูลดิบ (ก) จุดเกาะกันเป็นแท่ง เพราะบอร์ดสุ่มที่ 50 เฟสเดิมทุกรอบ หลังเฉลี่ยลง 360 ช่อง (ข) แต่ละช่องมีค่าเดียว
+และ signature (ค) คือสิ่งที่ส่งต่อให้ features ลูกศรคือทิศที่จุดวิ่งเมื่อเฟสเพิ่ม (ตามเข็มนาฬิกา = C)</figcaption></figure>
+<p><b class="k">หลักการ</b></p>
+<ol>
+  <li><b>Resample ลง 360 ช่อง</b> (<code>_periodic_resample</code>): จุดที่เฟส φ ลงช่องที่ ⌊φ/2π × 360⌋ แล้วเฉลี่ย v และ i ในแต่ละช่อง
+      หลายรอบที่ซ้อนกันจึงช่วยลด noise ช่องที่ไม่มีจุดตกเลยเติมด้วยการ interpolate แบบวน (ช่อง 359 ต่อกับช่อง 0)</li>
+  <li><b>Normalize</b>: V/A และ I·Rr/A (<a class="ref" href="#s-norm"></a>)</li>
+</ol>
+<pre><span class="src">vi_ml/calibrate.py — _periodic_resample()</span>    idx = np.floor((phase % (2 * np.pi)) / (2 * np.pi) * n_points).astype(int) % n_points
+    counts = np.bincount(idx, minlength=n_points).astype(float)
+    sums = np.bincount(idx, weights=values, minlength=n_points)
+    out = np.full(n_points, np.nan)
+    nz = counts > 0
+    out[nz] = sums[nz] / counts[nz]
+    if (~nz).any():                                   # เติม bin ว่าง
+        xs = np.where(nz)[0]
+        out = np.interp(np.arange(n_points), xs, out[nz], period=n_points)</pre>
+<table class="data code-ex">
+<tr><th>บรรทัด</th><th>ทำอะไร</th></tr>
+<tr><td>idx = np.floor(…)</td><td>ช่องของแต่ละจุดตามเฟส 0–359</td></tr>
+<tr><td>counts, sums = np.bincount(…)</td><td>นับจุดและรวมค่าในแต่ละช่อง</td></tr>
+<tr><td>out[nz] = sums[nz] / counts[nz]</td><td>ค่าเฉลี่ยของช่องที่มีจุด</td></tr>
+<tr><td>out = np.interp(…, period=n_points)</td><td>เติมช่องว่างด้วยเส้นตรงระหว่างช่องที่มีค่า โดยถือว่าช่องสุดท้ายต่อกับช่องแรก</td></tr>
+</table>
+<div class="box why"><b class="t">ทำไมเรียงตามเฟสของตัวขับ และทำไม 360</b>
+ถ้าเรียงตามมุมรอบจุดกำเนิดของรูป เส้นตรงของตัวต้านทานมีแค่สองมุม และขาของไดโอดมีหลายจุดที่มุมเดียวกัน ใช้ไม่ได้
+drive phase เพิ่มทางเดียวเสมอ ให้หนึ่งจุดต่อหนึ่งองศาพอดี และรักษาทิศการหมุนไว้ (สิ่งเดียวที่แยก C กับ L ได้จากรูปนิ่ง)
+ส่วน 360 ทดลองแล้วว่าความแม่นยำคงที่ตั้งแต่ราว 30 ถึง 720 จุด 360 จึงเหลือเฟือและอ่านง่าย</div>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+calibrate เฉลี่ยทุกจุดลง 360 ช่องตาม drive phase เติมช่องว่าง แล้วหารด้วยค่าคงที่ ได้ signature ขนาด 360 × 2 เสมอ</div>
+
+<!-- ============================================================== 3 -->
+<h2 id="s-features"><code>features.py</code>: 14 ตัวเลขที่มีความหมาย</h2>
+<p><b class="k">ปัญหา</b> signature มี 720 ตัวเลข ถ้าป้อนให้โมเดลตรงๆ ต้องใช้ข้อมูลมาก และอธิบายไม่ได้ว่าโมเดลตัดสินจากอะไร</p>
+<p><b class="k">ภาพ</b> <a class="ref" href="#f-features"></a> แสดง feature ที่สำคัญบนตัวอย่างประจำเล่มที่วัดจริง: ไดโอด 1N4148 และ C 100 nF</p>
+<figure id="f-features"><img src="img/features.svg" style="width: 100%">
+<figcaption>สังเกต: (ก) ไดโอด: จุดส้มคือช่วงหลังหัวเข่าที่ <code>on_res</code> วัดความชัน จุดเข้มคือช่วงปิดกั้นที่ <code>off_slope</code> วัด
+และวงกลมคือ <code>knee_V</code> (ข) C: พื้นที่แรเงาคือ <code>signed_area</code> (ลบ = ตามเข็ม) เส้นทึบกับเส้นประคือแกนหลักกับแกนรองที่ใช้หา <code>aspect</code>
+(ค) <code>phaseVI</code> วัดระยะระหว่างยอดฮาร์มอนิกที่ 1 ของ I กับของ V: I นำ V ราว 87° (วัดจริง)</figcaption></figure>
+<p><b class="k">หลักการ</b> แต่ละ feature ตอบคำถามทางฟิสิกส์หนึ่งข้อ (<a class="ref" href="#t-feat"></a>) โมเดลจึงเรียนได้จากข้อมูลไม่มาก
+และ feature importance บอกได้ว่าโมเดลพึ่งข้อไหน</p>
+<div class="tbl" id="t-feat"><div class="tcap">14 feature ตามลำดับใน <code>features.FEATURE_NAMES</code> (v, i คือสองคอลัมน์ของ signature)</div>
+<table class="data">
+<tr><th>#</th><th>ชื่อ</th><th>คำนวณอย่างไร</th><th>บอกอะไร</th></tr>
+<tr><td>1</td><td><code>signed_area</code></td><td>พื้นที่ของวงแบบมีเครื่องหมาย (สูตร shoelace)</td><td>ขนาดวงและทิศ: ลบ = ตามเข็ม (C), บวก = ทวนเข็ม (L)</td></tr>
+<tr><td>2</td><td><code>abs_area</code></td><td>|signed_area|</td><td>ขนาดวงโดยไม่สนทิศ</td></tr>
+<tr><td>3</td><td><code>slope0</code></td><td>ความชันของ i เทียบ v เฉพาะช่วง |v| &lt; 0.2·max|v|</td><td>R: Rr/R ส่วนไดโอดชันมากเพราะหัวเข่าอยู่ในช่วงนี้</td></tr>
+<tr><td>4</td><td><code>phaseVI</code></td><td>มุมของ I ลบมุมของ V ที่ฮาร์มอนิกที่ 1 (FFT)</td><td>0° = R, +90° = C, −90° = L</td></tr>
+<tr><td>5</td><td><code>aspect</code></td><td>แกนรองหารแกนหลัก (จาก SVD)</td><td>ราว 0 = เส้น, ราว 1 = วงกลม</td></tr>
+<tr><td>6</td><td><code>knee_V</code></td><td>v ที่ |i| เริ่มเกินหนึ่งในสี่ของยอด และเกินต่อเนื่องอย่างน้อย 20°</td><td>แรงดันหัวเข่า เครื่องหมายบอกขั้วที่นำ (ไดโอดกลับขั้วได้ค่าลบ)</td></tr>
+<tr><td>7</td><td><code>symmetry</code></td><td>สหสัมพันธ์ระหว่าง loop กับ loop ที่หมุน 180° และย้อนเวลา</td><td>R ได้ราว 1 ไดโอดได้ต่ำ C กับ L ขึ้นกับรูปวงรี</td></tr>
+<tr><td>8</td><td><code>rms_radius</code></td><td>√mean(v² + i²)</td><td>ขนาดรวมของ loop</td></tr>
+<tr><td>9</td><td><code>n_segments</code></td><td>จำนวนครั้งที่ทิศของเส้นหักเกิน 15° ระหว่างจุดติดกัน</td><td>ความหักมุมและความขรุขระ</td></tr>
+<tr><td>10–11</td><td><code>peakV</code>, <code>peakI</code></td><td>max|v|, max|i|</td><td>ขาด → peakI ราว 0, ช็อต → peakV ราว 0</td></tr>
+<tr><td>12</td><td><code>spread_ratio</code></td><td>std(i)/std(v)</td><td>สัดส่วนของสองแกน คล้าย Rr/|Z|</td></tr>
+<tr><td>13</td><td><code>off_slope</code></td><td>ความชัน dI/dV ช่วงปิดกั้น ระหว่างหัวเข่าสองฝั่ง หาขอบบนแกนแรงดัน แล้วตัดจุดผิดปกติออกหนึ่งรอบ</td><td>การรั่วของรอยต่อ: ของดีราว 0, รั่ว ≈ Rr/R<sub>รั่ว</sub></td></tr>
+<tr><td>14</td><td><code>on_res</code></td><td>|dV/dI| ฝั่งที่นำ ช่วง |i| &gt; ครึ่งของยอด</td><td>ความต้านทานอนุกรมหลังหัวเข่า ≈ R<sub>s</sub>/Rr (ไดโอดหรือ LED เสื่อม)</td></tr>
+</table></div>
+<p><b class="k">ตัวเลขจริง</b> (คำนวณใหม่จาก capture ใน <a class="ref" href="#f-features"></a>)</p>
+<ul>
+  <li>1N4148: <code>knee_V</code> 0.13, <code>on_res</code> 0.005, <code>off_slope</code> −0.002 และ <code>symmetry</code> 0.22</li>
+  <li>C 100 nF: <code>signed_area</code> −1.31, <code>aspect</code> 0.63 และ <code>phaseVI</code> +87°</li>
+  <li><code>off_slope</code> กับ <code>on_res</code> หาฝั่งที่นำก่อน (<code>_conducting_side</code>) ไดโอดที่กลับขั้วจึงยังวัดถูกฝั่ง</li>
+</ul>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+features.py ย่อ signature เป็น 14 ตัวเลขที่แต่ละตัวมีความหมายทางฟิสิกส์ เช่น พื้นที่และทิศของวง มุม V-I หัวเข่า และความชันสองฝั่งของรอยต่อ</div>
+
+<!-- ============================================================== 4 -->
+<h2 id="s-train"><code>train.py</code>: เทรนสามโมเดล</h2>
+<p><b class="k">ปัญหา</b> ต้องการคำตอบสามอย่างจาก 14 ตัวเลข: ดีหรือเสีย, เป็นชิ้นส่วนชนิดไหน และหน้าตาแปลกไปจากของดีที่เคยเห็นไหม</p>
+<p><b class="k">ภาพ</b> Random Forest (RF) เหมือนการถามผู้เชี่ยวชาญ 300 คน แต่ละคนเรียนจากตัวอย่างชุดที่สุ่มต่างกัน แล้วเฉลี่ยคำตอบ
+<a class="ref" href="#f-rf"></a> (ก) คือส่วนบนของต้นไม้ต้นแรกในโมเดลที่ใช้จริง (ข) คือคำตอบของทั้ง 300 ต้นต่อ capture จริงสามชิ้น</p>
+<figure id="f-rf"><img src="img/rf.svg" style="width: 100%">
+<figcaption>สังเกต: (ก) ต้นไม้ถามทีละคำถามแบบ “feature นี้ ≤ ค่านี้ไหม” ต้นนี้ถาม <code>on_res</code> ก่อน ถ้าเกิน 3.12 ก็ตอบ FAULTY ทันที
+(ข) R 1 kΩ ทุกต้นตอบ 0 C 100 nF + 470 Ω เกือบทุกต้นตอบ 1 ส่วน 1N4148 + 100 Ω ต้นไม้แตกกันมาก ค่าเฉลี่ย 0.35 ตกช่วง REVIEW</figcaption></figure>
+<p><b class="k">หลักการ</b></p>
+<ul>
+  <li><b>ต้นไม้ตัดสินใจ</b> (decision tree): แตกกิ่งด้วยคำถามที่แยกของดีกับของเสียได้ดีที่สุดในแต่ละขั้น จนถึงใบ
+      ใบเก็บสัดส่วนของเสียของตัวอย่างที่ตกลงมา</li>
+  <li><b>ป่า</b>: 300 ต้น แต่ละต้นเรียนจากตัวอย่างที่สุ่มหยิบแบบใส่คืน (bootstrap) และแต่ละกิ่งเลือกจาก feature ที่สุ่มมาเพียง 3 จาก 14 ตัว (รากที่สองของ 14 ปัดลง)
+      ต้นไม้จึงต่างกัน</li>
+  <li><b>p_faulty</b> คือค่าเฉลี่ยของสัดส่วนในใบที่ capture ตกลงไป ข้ามทั้ง 300 ต้น (<code>predict_proba</code>) ค่าใกล้ 0.5 แปลว่าต้นไม้เห็นไม่ตรงกัน</li>
+  <li>การเฉลี่ยต้นไม้ที่ต่างกันลดความผันผวน จึงแม่นกว่าต้นเดียวมาก</li>
+</ul>
+<p><b class="k">ตัวเลขจริง</b> (<code>vi_ml/train.py</code>)</p>
+<ul>
+  <li>แบ่ง 14,400 ตัวเป็นชุดเทรน 75 % (10,800 ตัว) และชุดทดสอบ 25 % (3,600 ตัว) โดยรักษาสัดส่วนของทุกคู่ (ชนิด, ดีหรือเสีย)</li>
+  <li><b>health RF</b> (ดีหรือเสีย): <code>RandomForestClassifier(n_estimators=300, min_samples_leaf=2, class_weight="balanced", random_state=42)</code>
+      <code>min_samples_leaf=2</code> กันใบที่มีตัวอย่างเดียว และ <code>class_weight="balanced"</code> ให้สองคลาสหนักเท่ากัน</li>
+  <li><b>type RF</b> (ชนิด 6 คลาส): RF แบบเดียวกัน แต่เทรนด้วย<b>ของดีเท่านั้น</b></li>
+  <li><b>anomaly</b>: <code>StandardScaler</code> + <code>IsolationForest(n_estimators=300, contamination=0.02)</code> เทรนด้วยของดีเท่านั้น</li>
+  <li>บันทึกเป็น <code>health_rf.joblib</code>, <code>type_rf.joblib</code>, <code>anomaly_if.joblib</code> และ <code>meta.joblib</code> ใน <code>vi_ml/models/</code>
+      <code>meta.joblib</code> เก็บลายนิ้วมือของ calibrate.py + features.py ถ้าโค้ดสองไฟล์นี้เปลี่ยน verify.py จะไม่ยอมโหลดโมเดลจนกว่าจะเทรนใหม่</li>
+  <li>ต้นแรกของ health RF ลึก 19 ชั้น ต่อ capture 1N4148 + 100 Ω มี 97 จาก 300 ต้นที่ใบมีของเสียเกินครึ่ง</li>
+</ul>
+<figure id="f-imp"><img src="img/importance.svg" style="width: 68%">
+<figcaption>สังเกต: สามอันดับแรกคือหัวเข่า (<code>knee_V</code> 0.18), ความต้านทานหลังหัวเข่า (<code>on_res</code> 0.11)
+และสัดส่วนของสองแกน (<code>spread_ratio</code> 0.09) ค่าวัดจากว่าการแตกกิ่งด้วย feature นั้นช่วยแยกคลาสได้รวมเท่าไร ทั้ง 14 ตัวรวมกันได้ 1</figcaption></figure>
+<p><a class="ref" href="#f-imp"></a> คือ feature importance ของ health RF ที่บันทึกไว้</p>
+<div class="box why"><b class="t">ทำไมโมเดลชนิดและ anomaly เทรนด้วยของดีเท่านั้น</b>
+ชิ้นที่ช็อตไม่ว่าเคยเป็นอะไร หน้าตาก็เป็นเส้นตั้งเหมือนกันหมด จึงบอกชนิดจากรูปทรงของของเสียไม่ได้
+ผลชนิดจึงมีความหมายเฉพาะตอนที่คำตัดสินคือ GOOD ส่วน Isolation Forest เรียนว่าของดีหน้าตาแบบไหน แล้วให้คะแนนสิ่งที่ต่างออกไป
+(จุดแปลกถูกแยกออกได้ในการสุ่มแบ่งไม่กี่ครั้ง) <code>contamination=0.02</code> ตั้งเกณฑ์ให้ของดีในชุดเทรนถูกเตือนราว 2 %</div>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+health RF คือต้นไม้ 300 ต้นที่ตอบเป็นสัดส่วนของเสีย p_faulty คือค่าเฉลี่ยของทุกต้น โมเดลชนิดกับ anomaly เรียนจากของดีอย่างเดียว</div>
+
+<!-- ============================================================== 5 -->
+<h2 id="s-verify"><code>verify.py</code>: ใช้งานจริง</h2>
+<p><b class="k">หลักการ</b> <code>verify(raw)</code> รับ raw dict จาก reader แล้วผ่าน calibrate และ features ชุดเดียวกับตอนเทรน ก่อนถามทั้งสามโมเดล</p>
+<pre><span class="src">vi_ml/verify.py — verify()</span>def verify(raw):
+    m = _load()
+    sig = calibrate.calibrate(raw)          # ขั้นตอนแปลงเดียวกับตอนเทรนเป๊ะ
+    x = features.extract(sig).reshape(1, -1)
+
+    health = int(m['health'].predict(x)[0])            # 0=ดี, 1=เสีย
+    proba = m['health'].predict_proba(x)[0]
+    comp = str(m['type'].predict(x)[0])
+    a_score = float(-m['anomaly'].decision_function(x)[0])
+    a_flag = bool(m['anomaly'].predict(x)[0] == -1)</pre>
+<table class="data code-ex">
+<tr><th>บรรทัด</th><th>ทำอะไร</th></tr>
+<tr><td>m = _load()</td><td>โหลดสามโมเดลครั้งแรกครั้งเดียว และปฏิเสธถ้าลายนิ้วมือของโค้ดไม่ตรง</td></tr>
+<tr><td>sig = …; x = features.extract(sig)…</td><td>signature 360 × 2 → 14 ตัวเลข (golden rule)</td></tr>
+<tr><td>health = …; proba = …</td><td>คำตัดสินดีหรือเสีย และความน่าจะเป็นของทั้งสองคลาส</td></tr>
+<tr><td>comp = …</td><td>ชนิดที่ type RF เดา</td></tr>
+<tr><td>a_score, a_flag</td><td>คะแนน anomaly (สูง = แปลก) และธงเตือน</td></tr>
+</table>
+<p><b class="k">ตัวเลขจริง</b> ผลที่คืนคือ <code>type</code>, <code>verdict</code>, <code>confidence</code> (ความน่าจะเป็นของคำตัดสินที่เลือก จึงไม่ต่ำกว่า 0.5),
+<code>anomaly</code> และ <code>anomaly_score</code> เล่มนี้แสดงเป็น <b>p_faulty</b> (<code>verify.p_faulty</code>) ซึ่งเท่ากับ confidence ถ้าตอบ FAULTY
+และ 1 − confidence ถ้าตอบ GOOD ถ้า p_faulty อยู่ใน 0.3–0.7 <code>autorange.judge</code> ตอบ REVIEW (<a class="ref" href="#s-judge"></a>)</p>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+verify ทำ calibrate → features → สามโมเดล แล้วคืนชนิด คำตัดสิน ความมั่นใจ และคะแนน anomaly คำตอบสุดท้ายของเครื่องมาจาก judge ที่ใช้ผลนี้อีกที</div>
+
+<!-- ============================================================== 6 -->
+<h2 id="s-mlwhy">ทำไมเลือกแบบนี้ และเทียบกับโมเดลอื่น</h2>
+<p><b class="k">ปัญหา</b> งานวิจัยที่ใกล้ที่สุดที่หาเจอ (Dieste-Velasco 2025) พบว่า ANN และ SVM ทำได้ดีกว่า RF ใน soft fault ต้องเทียบเองบนข้อมูลของเรา</p>
+<p><b class="k">ภาพ</b> <a class="ref" href="#f-models"></a> เทียบสี่โมเดลบน 14 feature เดียวกัน ด้วย <code>vi_ml/compare_models.py</code></p>
+<figure id="f-models"><img src="img/models.svg" style="width: 92%">
+<figcaption>สังเกต: ทุกโมเดลดีพอๆ กันในภาพรวม (98.7–99.6 %) ที่ต่างคือ soft fault: MLP พลาด LED เสื่อมมากที่สุด (85.8 %) และ SVM พลาดซีเนอร์รั่ว (95.0 %)
+(จำลอง: ทุกโมเดลเทรนด้วย 300 ตัวต่อชนิดต่อสภาพ แล้ววัดบนข้อมูลจำลอง 7,200 ตัวที่ไม่เคยเห็น วงเล็บคือผลบน capture จริง 53 ชิ้น)</figcaption></figure>
+<p><b class="k">หลักการ</b></p>
+<ul>
+  <li><b>จำแนก ไม่ทำนายค่า</b>: คำถามคือดีหรือเสีย คำตอบจึงเป็นป้าย ส่วนค่าที่แสดงมาจาก lock-in (<a class="ref" href="#ch-auto"></a>)</li>
+  <li><b>14 feature แทนข้อมูลดิบ</b>: เรียนได้จากข้อมูลน้อย อธิบายได้ และใส่ความรู้ฟิสิกส์ลงไปตรงๆ ข้อมูลดิบเก็บไว้สำหรับ 1D-CNN ในอนาคต</li>
+  <li><b>Random Forest</b>: แม่นกับข้อมูลน้อย แทบไม่ต้องจูน ไม่ต้อง scale feature และอธิบายได้ soft fault ของเราตัดสินจากค่าเดียวที่มีความหมาย
+      (เช่น <code>off_slope</code> สำหรับซีเนอร์รั่ว) ต้นไม้แบ่งตามเกณฑ์ของค่าเดียวได้ตรงๆ</li>
+</ul>
+<p><b class="k">ตัวเลขจริง</b> (<code>compare_models.py</code> รันใหม่ 2026-12-18 บนโค้ดปัจจุบัน)</p>
+<ul>
+  <li>ความแม่นยำรวม: RF 99.3 %, Gradient boosting 99.6 %, SVM 99.0 % และ MLP 98.7 %</li>
+  <li>capture จริง: RF, Gradient boosting และ SVM ถูก 53/53 ส่วน MLP ผิดหนึ่งชิ้น (C 100 nF ที่เครื่องเลือกช่วงเอง)</li>
+  <li>เพิ่มข้อมูลเทรนจาก 2,700 เป็น 14,400 ตัว RF ขึ้นเป็น 99.8 % และ C รั่วจาก 94.0 % เป็น 99.5 % ซึ่งช่วยมากกว่าการเปลี่ยนโมเดล
+      <code>train.py</code> จึงใช้ 14,400 ตัว</li>
+  <li>ที่ 14,400 ตัว Gradient boosting ได้ 99.7 % ใกล้กับ RF จึงยังไม่มีเหตุผลให้เปลี่ยน</li>
+</ul>
+<div class="box warn"><b class="t">ระวัง: ทั้งหมดนี้เป็นข้อมูลจำลอง</b>
+โมเดลเทรนด้วยข้อมูลจำลองอย่างเดียว และ capture จริง 53 ชิ้นเป็นชุดที่ใช้ปรับแบบจำลองบอร์ดมาแล้ว จึงยังไม่ใช่ผลแบบ held-out
+ผลจริงที่เชื่อได้ต้องรอการทดสอบชุดใหม่หลังล็อกโมเดล (<a class="ref" href="#ch-results"></a>)</div>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+บนข้อมูลของเรา RF ไม่แพ้โมเดลอื่น และการเพิ่มข้อมูลเทรนช่วยมากกว่าการเปลี่ยนโมเดล</div>
+
+<div class="qa"><b class="t">คำถามทบทวน</b>
+<p class="q">1. ถ้าแก้สูตรของ <code>off_slope</code> ใน features.py แล้วไม่เทรนใหม่ จะเกิดอะไร</p>
+<p class="a"><code>verify._load()</code> จะปฏิเสธโมเดล เพราะลายนิ้วมือของ calibrate.py + features.py ใน <code>meta.joblib</code> ไม่ตรงกับโค้ด
+ถ้าไม่มีการตรวจนี้ โมเดลจะใช้เกณฑ์ที่เรียนจากสูตรเก่ากับค่าจากสูตรใหม่ และตอบผิดโดยไม่มีอะไรเตือน</p>
+<p class="q">2. ทำไม p_faulty ของ 1N4148 + 100 Ω ได้ 0.35 ไม่ใช่ 0 หรือ 1</p>
+<p class="a">R อนุกรม 100 Ω ทำให้ <code>on_res</code> ขยับขึ้นแค่ราว 0.1 อยู่ใกล้เส้นแบ่งของไดโอดดีกับเสื่อม ต้นไม้แต่ละต้นเรียนจากตัวอย่างต่างชุด
+จึงวางเส้นแบ่งต่างกันเล็กน้อย 97 ต้นตอบว่าเสีย ที่เหลือตอบว่าดี ค่าเฉลี่ยจึงตกกลาง และ judge ตอบ REVIEW แทนที่จะเดา</p>
+<p class="q">3. ถ้า type RF ตอบว่า C แต่คำตัดสินคือ FAULTY ควรเชื่อชนิดนั้นไหม</p>
+<p class="a">ไม่ควร type RF เรียนจากของดีอย่างเดียว ของเสียบางแบบ (ช็อต, ขาด) หน้าตาเหมือนกันทุกชนิด ผลชนิดมีความหมายเฉพาะตอน GOOD</p>
+</div>

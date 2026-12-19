@@ -1,0 +1,470 @@
+<h1 id="ch-overview">ภาพรวม: เครื่องนี้ทำอะไร และทำอย่างไร</h1>
+<p class="lead">เครื่องนี้ป้อนแรงดันรูป sine เข้าชิ้นส่วนอิเล็กทรอนิกส์หนึ่งชิ้น วัดกระแสที่ไหลตอบ แล้ววาดเป็นกราฟแรงดันกับกระแส
+รูปทรงของกราฟคือ "ลายเซ็น" ของชิ้นส่วน โมเดล machine learning อ่านรูปทรงนี้แล้วตอบว่าชิ้นส่วนดีหรือเสีย
+บทนี้ให้ภาพรวมของทั้งระบบ บทต่อๆ ไปลงรายละเอียดทีละชั้น ตัวอย่างหลักของทั้งเล่มคือ R 1 kΩ, C 100 nF และไดโอด 1N4148</p>
+
+<div class="box ask"><b class="t">บทนี้ตอบคำถามอะไร</b>
+<ol>
+  <li>เครื่องนี้ดูอะไรจากชิ้นส่วน ที่มัลติมิเตอร์ไม่ได้ดู</li>
+  <li>งานไหนทำบนบอร์ด งานไหนทำบน PC</li>
+  <li>ข้อมูลหน้าตาเปลี่ยนไปอย่างไร ตั้งแต่บอร์ดสร้างคลื่นจนได้คำตอบ</li>
+  <li>คำตอบสุดท้าย GOOD, FAULTY, OUT_OF_RANGE และ REVIEW ต่างกันอย่างไร</li>
+  <li>หลักอะไรที่ทุกบทยึดไว้ และถ้าฝืนจะพังตรงไหน</li>
+</ol></div>
+
+<!-- ============================================================== 1 -->
+<h2 id="s-problem">โจทย์: ดูรูปทรง ไม่ใช่ตัวเลขตัวเดียว</h2>
+<p><b class="k">ปัญหา</b> มัลติมิเตอร์วัดตัวต้านทาน 1 kΩ ในชุดของเราได้ตัวเลขเดียวคือ 985 Ω ซึ่งพอสำหรับเช็กตัวต้านทาน
+แต่ตัวเลขตัวเดียวไม่บอกว่าชิ้นส่วนตอบสนองอย่างไรตลอดช่วงแรงดันทั้งบวกและลบ
+ความเสียหลายแบบซ่อนอยู่ตรงนั้น เช่น ไดโอดที่ความต้านทานภายในสูงขึ้น หรือตัวเก็บประจุที่มีกระแสรั่วไหลผ่าน</p>
+<p><b class="k">เปรียบเทียบ</b> หมอไม่ได้ดูแค่ชีพจรที่เป็นตัวเลข แต่ดูกราฟคลื่นไฟฟ้าหัวใจทั้งเส้น
+ชีพจรอาจปกติ แต่รูปคลื่นที่ผิดไปบางช่วงก็บอกโรคได้ เครื่องนี้ทำแบบเดียวกันกับชิ้นส่วนอิเล็กทรอนิกส์</p>
+<p><b class="k">หลักการ</b> เครื่องป้อนคลื่น sine ที่เรียกว่าคลื่นขับ (drive) เข้า DUT (device under test, ชิ้นส่วนที่กำลังทดสอบ)
+แล้ววาดแรงดันคร่อม DUT เป็นแกนนอน และกระแสที่ไหลผ่าน DUT เป็นแกนตั้ง ตลอดหนึ่งรอบของคลื่นขับ
+ผลคือเส้นปิดที่เรียกว่า V-I loop หรือ V-I signature (ลายเซ็นแรงดัน-กระแส)
+เครื่องมือแบบนี้ใช้ในงานซ่อมบอร์ดมานานแล้ว ชื่อ V-I curve tracer แต่ปกติคนเป็นผู้ดูรูปเทียบกับของดี
+งานนี้ให้เครื่องตัดสินเอง รูปทรงพื้นฐานมีสามแบบ (<a class="ref" href="#f-examples"></a> แถวบน):</p>
+<ul>
+  <li><b>ตัวต้านทาน (R)</b> ได้เส้นตรงผ่านจุดกลาง เพราะกระแสแปรตามแรงดันทุกขณะ
+      เส้นตรงก็นับเป็นวงปิด เพียงแต่ขาไปกับขากลับทับกันพอดี</li>
+  <li><b>ตัวเก็บประจุ (C) และตัวเหนี่ยวนำ (L)</b> ได้วงรี เพราะกระแสนำหรือตามแรงดันอยู่หนึ่งในสี่รอบ (90°)
+      สองชนิดนี้วนคนละทิศ (<a class="ref" href="#s-reactive"></a>)</li>
+  <li><b>ไดโอด, LED และซีเนอร์</b> ได้เส้นหักมุมที่ "หัวเข่า" (knee) เพราะนำกระแสเมื่อแรงดันเกินค่าหนึ่งเท่านั้น</li>
+</ul>
+<p>ชิ้นที่เสียมีรูปทรงเปลี่ยนไป (<a class="ref" href="#f-examples"></a> แถวล่าง):</p>
+<ul>
+  <li>ไม่มีกระแสเลย (ขาด) ได้เส้นนอน</li>
+  <li>C ที่มีทางรั่ว ได้วงรีที่เอียงขึ้นและแคบลง</li>
+  <li>ไดโอดที่เสื่อม ได้ขาตั้งที่ล้มเอียง เพราะความต้านทานภายในเพิ่มขึ้น</li>
+</ul>
+<p>แกนของกราฟไม่ได้เป็นโวลต์กับแอมแปร์ตรงๆ แกนนอนคือ V/<i>A</i> และแกนตั้งคือ I·Rr/<i>A</i>:</p>
+<ul>
+  <li><i>A</i> (ตัวเอียง) คือแอมพลิจูด (ความสูงยอดคลื่น) ของคลื่นขับ หน่วยโวลต์ ไม่ใช่หน่วยแอมแปร์
+      และคนละตัวกับ node A และ ch A ที่จะเจอในหัวข้อถัดไป</li>
+  <li>Rr คือตัวต้านทานอ้างอิงที่ต่ออนุกรมกับ DUT เพื่อวัดกระแส บอร์ดมี Rr ให้เลือก 4 ตำแหน่ง</li>
+  <li>ทั้งสองแกนจึงไม่มีหน่วย และ ±1 คือเต็มแรงของคลื่นขับ</li>
+  <li>แรงขับส่วนหนึ่งตกคร่อม Rr เส้นของ R 1 kΩ จึงไปถึงแค่ราว ±0.5
+      ส่วนช่องที่ไม่มีชิ้นส่วนไม่มีกระแสไหล แรงขับทั้งหมดจึงตกคร่อมช่องนั้น ได้เต็ม ±1</li>
+</ul>
+<p><a class="ref" href="#s-norm"></a> อธิบายว่าทำไมต้องหารแบบนี้
+โมเดลอ่านรูปทรงแล้วให้ตัวเลข p_faulty (ความน่าจะเป็นที่ชิ้นนั้นเสีย จาก 0 ถึง 1) ถ้าเกินครึ่ง โมเดลตอบว่าเสีย
+แต่ถ้า p_faulty อยู่ในช่วงก้ำกึ่ง 0.3–0.7 เครื่องตอบ REVIEW แทน (<a class="ref" href="#s-answers"></a>)</p>
+<figure id="f-examples"><img src="img/examples.svg" style="width: 90%">
+<figcaption>สังเกต: ชิ้นเสียแถวล่างมีรูปทรงต่างจากของดีในคอลัมน์เดียวกัน (เส้นประเทา) ชัดจนโมเดลให้ p_faulty 1.00
+ส่วนช่องที่ไม่มีชิ้นส่วน เครื่องตอบจากการวัดว่าไม่มีกระแส โดยไม่ต้องถามโมเดล
+(ทุกเส้นวัดจริง ชิ้นเสียสร้างด้วยการถอดชิ้นออก หรือต่อตัวต้านทานจริงเพิ่มเข้าไปกับของดี)</figcaption></figure>
+
+<p><b class="k">ตัวเลขจริง</b> <a class="ref" href="#t-examples"></a> คือคำตอบของเครื่องสำหรับ capture (ข้อมูลดิบที่บันทึกจากบอร์ด) ทั้ง 6 ชุดในรูป</p>
+<ul>
+  <li>คอลัมน์ "ค่าที่เครื่องอ่าน" ไม่ได้มาจากโมเดล เครื่องคำนวณตรงจากแรงดันและกระแสด้วยวิธี lock-in
+      (ดึงเฉพาะส่วนของสัญญาณที่ความถี่ตรงกับคลื่นขับ <a class="ref" href="#s-lockin"></a>)</li>
+  <li>สำหรับ R และ C เครื่องพิมพ์ค่านี้ทุกครั้ง แม้ชิ้นนั้นจะเสีย ค่าของ C ที่รั่วจึงเพี้ยนไปตามทางรั่ว</li>
+  <li>96 Ω ของ C ดีไม่ใช่ตัวต้านทานที่ต่อเพิ่ม มันคือการสูญเสียในตัว C เองรวมกับความคลาดของบอร์ด
+      ซึ่งเครื่องรายงานในรูปตัวต้านทานอนุกรม</li>
+  <li>ไดโอดไม่มีค่าแบบ R หรือ C เครื่องจึงพิมพ์แค่ว่าเป็นชิ้นไม่เชิงเส้น</li>
+  <li>คำว่าดีหรือเสียมาจากรูปทรง ยกเว้นช่องที่ไม่มีชิ้นส่วน ซึ่งเครื่องตอบจากการวัด</li>
+</ul>
+<div class="tbl" id="t-examples"><div class="tcap">คำตอบของเครื่องสำหรับ capture จริงใน <a class="ref" href="#f-examples"></a>
+(ทุกชุดวัดที่ 1 kHz กับ Rr ตำแหน่ง 1k: "1k" เป็นชื่อตำแหน่งของ jumper ค่าจริงในวงจรคือ 1022 Ω)</div>
+<table class="data">
+<tr><th>ชิ้นที่วัด</th><th>ค่าที่เครื่องอ่าน</th><th class="n">p_faulty</th><th>คำตอบ</th><th>คำตอบมาจาก</th></tr>
+<tr class="hl"><td>R 1 kΩ (มัลติมิเตอร์อ่าน 985 Ω)</td><td>R 981.6 Ω</td><td class="n">0.00</td><td>GOOD</td><td>โมเดล</td></tr>
+<tr><td>ไม่มีชิ้นส่วน (เหมือน R ที่ขาด)</td><td>—</td><td class="n">—</td><td>FAULTY</td><td>การวัด: ไม่มีกระแส</td></tr>
+<tr class="hl"><td>C 100 nF</td><td>C 99.2 nF + R อนุกรม 96 Ω</td><td class="n">0.15</td><td>GOOD</td><td>โมเดล</td></tr>
+<tr><td>C 100 nF ต่อ 4.7 kΩ ขนาน (รั่ว)</td><td>C 116.5 nF + R อนุกรม 596 Ω</td><td class="n">1.00</td><td>FAULTY</td><td>โมเดล</td></tr>
+<tr class="hl"><td>ไดโอด 1N4148</td><td>ไม่เชิงเส้น</td><td class="n">0.01</td><td>GOOD</td><td>โมเดล</td></tr>
+<tr><td>ไดโอด 1N4148 ต่อ 470 Ω อนุกรม (เสื่อม)</td><td>ไม่เชิงเส้น</td><td class="n">1.00</td><td>FAULTY</td><td>โมเดล</td></tr>
+</table></div>
+
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+เครื่องดูรูปทรงของ V-I loop ตลอดหนึ่งรอบของคลื่นขับ: R เป็นเส้นตรง C และ L เป็นวงรี ไดโอดเป็นเส้นหักมุม
+ชิ้นที่เสียมีรูปทรงเปลี่ยนไป และโมเดลตัดสินจากรูปทรงนั้น</div>
+
+<!-- ============================================================== 2 -->
+<h2 id="s-system">ระบบทั้งหมดในภาพเดียว</h2>
+<p><b class="k">ปัญหา</b> เครื่องต้องทำสามงาน: สร้างคลื่นขับ วัดแรงดันสองจุดให้ตรงจังหวะกับคลื่นขับ และคิดคำตอบด้วยโมเดล
+สองงานแรกต้องตรงเวลาระดับไมโครวินาที ส่วนงานที่สามใช้ Python กับไลบรารี scikit-learn ซึ่งรันบนไมโครคอนโทรลเลอร์ไม่ได้
+ระบบจึงแบ่งเป็นสองฝั่ง: บอร์ด ESP32 ทำสองงานแรก และ PC ทำงานที่สาม (<a class="ref" href="#f-system"></a>)</p>
+<figure id="f-system">
+<svg class="dia" viewBox="0 0 1000 612" xmlns="http://www.w3.org/2000/svg">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52514e"/></marker></defs>
+  <style>.bx{fill:#fff;stroke:#33495d;stroke-width:1.6} .es{fill:#f2f4f7;stroke:#5b7398;stroke-width:1.6} .an{fill:#fafaf7;stroke:#898781;stroke-width:1.4;stroke-dasharray:7 4} .pc{fill:#f2f4f7;stroke:#5b7398;stroke-width:1.6} .tr{fill:#fff;stroke:#898781;stroke-width:1.4;stroke-dasharray:6 4} .ln{stroke:#52514e;stroke-width:1.6;fill:none} .dl{stroke:#52514e;stroke-width:1.6;fill:none;stroke-dasharray:7 5} text{font-size:17px;fill:#1d2733} .b{font-weight:700} .s{font-size:14.5px;fill:#52514e}</style>
+  <!-- ESP32 -->
+  <rect class="es" x="10" y="10" width="300" height="300" rx="8"/>
+  <text x="25" y="36" class="b">ESP32 (บทที่ 4)</text>
+  <rect class="bx" x="25" y="52" width="270" height="70" rx="5"/>
+  <text x="37" y="79" class="b">core 0: สร้างคลื่น</text>
+  <text x="37" y="105" class="s">ตาราง sine 100 ขั้นต่อรอบ → DAC</text>
+  <path class="ln" d="M70 122 V150" marker-start="url(#ar)" marker-end="url(#ar)"/>
+  <text x="82" y="142" class="s">ใช้นาฬิกาเดียวกัน</text>
+  <rect class="bx" x="25" y="150" width="270" height="140" rx="5"/>
+  <text x="37" y="177" class="b">core 1: อ่าน ADC แบบ DMA</text>
+  <text x="37" y="202" class="s">ADC ตัวเดียวอ่านขา A, B สลับกัน</text>
+  <text x="37" y="224" class="s">100,000 ครั้งต่อวินาที</text>
+  <text x="37" y="246" class="s">เฉลี่ยเป็น 50 จุดต่อรอบ → burst</text>
+  <text x="37" y="268" class="s">หลังทุก burst อ่านขาอ้างอิง GPIO32</text>
+  <!-- analog front end -->
+  <rect class="an" x="330" y="10" width="660" height="300" rx="8"/>
+  <text x="345" y="36" class="b">วงจร Case 1 (บทที่ 3)</text>
+  <text x="530" y="36" class="s">op-amp OPA4134PA 4 ช่อง (ch A–D) ใช้ไฟ ±15 V</text>
+  <path class="ln" d="M295 87 H420" marker-end="url(#ar)"/>
+  <text x="340" y="79" class="s">DAC</text><text x="338" y="108" class="s">0.9–2.5 V</text>
+  <rect class="bx" x="420" y="55" width="175" height="66" rx="5"/>
+  <text x="432" y="82" class="b">ch A: diff amp</text><text x="432" y="106" class="s">×5.92 กลับขั้ว → ±4.7 V</text>
+  <rect class="bx" x="420" y="165" width="140" height="66" rx="5"/>
+  <text x="432" y="192" class="b">ch B: buffer</text><text x="432" y="216" class="s">V<tspan baseline-shift="sub" font-size="11">REF</tspan> ≈ 1.7 V</text>
+  <path class="ln" d="M490 165 V121" marker-end="url(#ar)"/>
+  <circle cx="650" cy="88" r="7" fill="#2a78d6"/><text x="622" y="66" class="b">node A</text>
+  <path class="ln" d="M595 88 H643"/>
+  <rect class="bx" x="695" y="68" width="80" height="40" rx="5"/><text x="717" y="95" class="b">DUT</text>
+  <path class="ln" d="M657 88 H695"/>
+  <circle cx="830" cy="88" r="7" fill="#eb6834"/><text x="802" y="66" class="b">node B</text>
+  <path class="ln" d="M775 88 H823"/>
+  <rect class="bx" x="865" y="58" width="120" height="60" rx="5"/>
+  <text x="877" y="84" class="b">Rr (jumper)</text><text x="877" y="107" class="s">218 Ω … 101 kΩ</text>
+  <path class="ln" d="M837 88 H865"/>
+  <path class="ln" d="M917 118 V136 M901 136 H933 M907 142 H927 M913 148 H921"/><text x="866" y="148" class="s">GND</text>
+  <rect class="bx" x="585" y="165" width="175" height="66" rx="5"/>
+  <text x="597" y="192" class="b">ch C: follower</text><text x="597" y="216" class="s">+ divider → 0–3.3 V</text>
+  <rect class="bx" x="775" y="165" width="175" height="66" rx="5"/>
+  <text x="787" y="192" class="b">ch D: follower</text><text x="787" y="216" class="s">+ divider → 0–3.3 V</text>
+  <path class="ln" d="M650 95 V165" marker-end="url(#ar)"/><path class="ln" d="M830 95 V165" marker-end="url(#ar)"/>
+  <path class="ln" d="M672 231 V255 H295" marker-end="url(#ar)"/><text x="345" y="249" class="s">ขา A (GPIO34)</text>
+  <path class="ln" d="M862 231 V278 H295" marker-end="url(#ar)"/><text x="345" y="298" class="s">ขา B (GPIO35)</text>
+  <!-- PC -->
+  <rect class="pc" x="10" y="365" width="980" height="240" rx="8"/>
+  <text x="25" y="392" class="b">PC (Python)</text>
+  <!-- board <-> PC -->
+  <path class="ln" d="M110 290 V440" marker-end="url(#ar)"/><text x="20" y="345" class="s">USB: burst</text>
+  <path class="ln" d="M250 378 V310" marker-end="url(#ar)"/><text x="260" y="345" class="s">คำสั่ง f &lt;hz&gt; (ความถี่)</text>
+  <path class="dl" d="M640 399 H965 V118" marker-end="url(#ar)"/>
+  <text x="652" y="386" class="s">บอกผู้ใช้ให้ย้าย jumper Rr</text>
+  <rect class="bx" x="230" y="378" width="410" height="42" rx="5"/>
+  <text x="242" y="405" class="b">autorange.py (บท 7)</text><text x="414" y="405" class="s">เลือกความถี่และ Rr ให้ |Z| ใกล้ Rr</text>
+  <rect class="bx" x="25" y="440" width="175" height="105" rx="5"/>
+  <text x="37" y="467" class="b">reader.py (บท 5)</text><text x="37" y="492" class="s">count → โวลต์</text>
+  <text x="37" y="514" class="s">V = V<tspan baseline-shift="sub" font-size="11">A</tspan> − V<tspan baseline-shift="sub" font-size="11">B</tspan></text><text x="37" y="536" class="s">I = V<tspan baseline-shift="sub" font-size="11">B</tspan> / Rr</text>
+  <rect class="bx" x="220" y="440" width="165" height="105" rx="5"/>
+  <text x="232" y="467" class="b">calibrate.py</text><text x="232" y="492" class="s">จัดตาม drive phase</text>
+  <text x="232" y="514" class="s">หารด้วย <tspan font-style="italic">A</tspan>, <tspan font-style="italic">A</tspan>/Rr</text>
+  <rect class="bx" x="405" y="440" width="150" height="105" rx="5"/>
+  <text x="417" y="467" class="b">features.py</text><text x="417" y="492" class="s">14 ตัวเลข</text><text x="417" y="514" class="s">จากรูปทรง</text>
+  <rect class="bx" x="575" y="440" width="165" height="105" rx="5"/>
+  <text x="587" y="467" class="b">verify.py (บท 6)</text><text x="587" y="492" class="s">Random Forest</text><text x="587" y="514" class="s">+ Isolation Forest</text>
+  <rect class="bx" x="760" y="440" width="220" height="105" rx="5"/>
+  <text x="772" y="467" class="b">autorange.judge</text><text x="772" y="492" class="s">open / short / |Z|/Rr</text>
+  <text x="772" y="514" class="s">→ GOOD / FAULTY /</text><text x="772" y="536" class="s">OUT_OF_RANGE / REVIEW</text>
+  <path class="ln" d="M200 492 H220" marker-end="url(#ar)"/><path class="ln" d="M385 492 H405" marker-end="url(#ar)"/>
+  <path class="ln" d="M555 492 H575" marker-end="url(#ar)"/><path class="ln" d="M740 492 H760" marker-end="url(#ar)"/>
+  <rect class="tr" x="440" y="562" width="300" height="32" rx="5"/>
+  <text x="452" y="584" class="s">เทรนไว้ก่อน: synth.py → train.py</text>
+  <path class="ln" d="M657 562 V545" marker-end="url(#ar)"/>
+</svg>
+<figcaption>สังเกต: ครึ่งบนคือสิ่งที่อยู่บนบอร์ด ครึ่งล่างคือโปรแกรมบน PC ทุกขั้นที่ตัดสินดีหรือเสียอยู่ฝั่ง PC
+และ PC ยังเป็นฝ่ายสั่งงาน: ส่งคำสั่งความถี่ไปที่บอร์ด และบอกผู้ใช้ให้ย้าย jumper Rr (เส้นประ)</figcaption>
+</figure>
+<p><b class="k">หลักการ</b> ข้อมูลเดินตามลูกศรใน <a class="ref" href="#f-system"></a>
+Case 1 คือชื่อแบบวงจรขับและวัดที่บอร์ดใช้อยู่ (<a class="ref" href="#ch-hw"></a>):</p>
+<ul>
+  <li><b>สร้างคลื่น</b> core 0 ของ ESP32 ส่งตัวเลขจากตาราง sine เข้า DAC (ตัวแปลงตัวเลขเป็นแรงดัน) ได้คลื่นเล็กๆ รอบ 1.7 V
+      ชิป op-amp OPA4134PA ตัวเดียวมีวงจรขยาย 4 ช่อง (ch A–D) ใช้ไฟ ±15 V จึงแกว่งได้ทั้งบวกและลบ สองช่องแรกทำคลื่นขับ:
+    <ul>
+      <li>ch B เป็น buffer ส่งแรงดันกลาง V<sub>REF</sub> ราว 1.7 V ให้ ch A</li>
+      <li>ch A เป็น difference amplifier (วงจรขยายผลต่างของแรงดันสองขา) ขยายผลต่าง DAC − V<sub>REF</sub> 5.92 เท่าแบบกลับขั้ว
+          ได้คลื่นขับราว ±4.7 V รอบ 0 V ที่ node A (จุดที่คลื่นขับเข้า DUT) <a class="ref" href="#s-drive"></a></li>
+    </ul></li>
+  <li><b>วัดกระแสด้วย Rr</b> DUT ต่ออยู่ระหว่าง node A กับ node B ส่วน Rr ต่อจาก node B ลง GND
+      กระแสที่ผ่าน DUT ไหลผ่าน Rr ต่อ แรงดันที่ node B จึงบอกกระแส
+      ผู้ใช้เลือก Rr ด้วย jumper (สายเสียบที่ย้ายด้วยมือ) ตามที่โปรแกรมบน PC บอก</li>
+  <li><b>ย่อแรงดันให้ ADC อ่านได้</b> ch C และ ch D เป็น follower (วงจรตามแรงดันที่แทบไม่ดึงกระแสจาก node)
+      ต่อด้วย divider (ตัวต้านทานแบ่งแรงดัน) ที่ย่อแรงดันราว 11 เท่า แล้วยกขึ้นไปอยู่รอบ 1.5 V
+      แรงดันลบจึงกลายเป็นแรงดันบวกในช่วง 0–3.3 V ที่ ADC (ตัวแปลงแรงดันเป็นตัวเลข) ของ ESP32 อ่านได้
+      ADC ให้ผลเป็นตัวเลขเต็ม 0–4095 เรียกว่า count</li>
+  <li><b>ขับและวัดด้วยนาฬิกาเดียว</b> firmware (โปรแกรมบน ESP32) ทำสองงานพร้อมกัน งานละ core (หน่วยประมวลผลหนึ่งในสองหน่วยของชิป)
+      ทั้งสองงานอ่านเวลาจากนาฬิกาเดียวกัน เครื่องจึงรู้ว่าแต่ละจุดที่วัดตรงกับมุมไหนของคลื่นขับ เรียกมุมนี้ว่า drive phase
+      ตาราง sine มี 100 ขั้นต่อรอบ ส่วน ADC เก็บ 50 จุดต่อรอบ สองจำนวนนี้ไม่ต้องเท่ากัน เพราะทุกจุดมีเวลากำกับ <a class="ref" href="#ch-fw"></a></li>
+  <li><b>ADC ตัวเดียวอ่านสองขา</b> ADC อ่านขา A (มาจาก node A) และขา B (มาจาก node B) สลับกัน ห่างกันครั้งละ 10 µs
+      firmware จัดให้สองช่องมีเวลาเฉลี่ยตรงกัน (<a class="ref" href="#s-adc"></a>)
+      การอ่านใช้ DMA (ฮาร์ดแวร์ย้ายผลการแปลงลงหน่วยความจำเองโดย CPU ไม่ต้องรอ)</li>
+  <li><b>ส่งเป็นชุด</b> บอร์ดเก็บข้อมูลหลายรอบของคลื่นแล้วส่งทาง USB ทีละชุด เรียกหนึ่งชุดว่า burst
+      หลังทุก burst บอร์ดอ่านขา GPIO32 เพิ่ม ขานี้ต่อกับ divider แบบเดียวกับขา A และขา B แต่ด้านเข้าต่อ GND ไว้
+      ถ้าค่าที่อ่านได้ลอยไป แปลว่า offset (ค่าเพี้ยนคงที่ที่บวกเข้ามาทุกจุด) ของ ADC ลอย PC ใช้ค่านี้แก้ทั้งสองช่อง <a class="ref" href="#s-drift"></a></li>
+  <li><b>PC ทำที่เหลือทั้งหมด</b> แปลงเป็นแรงดันและกระแส ย่อรูปทรงเป็นตัวเลข ให้โมเดลตัดสิน แล้วรวมเป็นคำตอบสุดท้าย
+      PC ยังเป็นฝ่ายสั่งงาน: <code>autorange.py</code> (ตัวเลือกความถี่และ Rr) ส่งคำสั่ง <code>f &lt;hz&gt;</code> ไปเปลี่ยนความถี่ขับ
+      และบอกผู้ใช้ให้ย้าย jumper จน |Z| (ขนาดของ impedance หรือความต้านทานต่อไฟสลับของชิ้นส่วน) ใกล้ Rr <a class="ref" href="#ch-auto"></a></li>
+  <li><b>เทรนไว้ก่อน</b> โมเดลถูกเทรนไว้ล่วงหน้าบน PC จากข้อมูลจำลองที่ <code>synth.py</code> (ตัวสร้างข้อมูลจำลอง) สร้าง
+      ข้อมูลเทรนผ่าน calibrate และ features ชุดเดียวกับตอนใช้งาน <a class="ref" href="#ch-ml"></a></li>
+</ul>
+<p>หัวใจของการวัดมีสองบรรทัด: แรงดันคร่อม DUT คือผลต่างของสอง node และกระแสคือแรงดันที่ node B หารด้วย Rr
+ความคลาดเคลื่อนของวงจรขับจึงไม่ทำให้ผลผิด เพราะเครื่องวัดแรงดันที่ node A จริง ไม่ได้เชื่อตัวเลขที่สั่ง DAC</p>
+<div class="skip">
+<p>ให้ V<sub>A</sub> และ V<sub>B</sub> เป็นแรงดันที่ node A และ node B เทียบกับ GND:</p>
+<p class="eq">V<sub>DUT</sub> = V<sub>A</sub> − V<sub>B</sub> &nbsp;&nbsp;&nbsp;&nbsp; I = V<sub>B</sub> / Rr</p>
+<pre><span class="src">hardware/reader.py — FrontEnd.dut()</span>class FrontEnd:
+    # …
+    def dut(self, v_pin_a, v_pin_b, rr):
+        # … (docstring)
+        va, vb = self.node_from_pin(v_pin_a, "a"), self.node_from_pin(v_pin_b, "b")
+        if self.buffered:
+            return va - vb, vb / rr
+        return va - vb, vb / rr + (vb - self.v_th) / self.r_th</pre>
+<table class="data code-ex">
+<tr><th>บรรทัด</th><th>ทำอะไร</th></tr>
+<tr><td>class FrontEnd</td><td>ค่าคงที่ของวงจรฝั่งรับ (ตัวต้านทานของ divider แต่ละช่อง และมี follower หรือไม่) รวมไว้ใน class เดียว</td></tr>
+<tr><td>dut(self, v_pin_a, v_pin_b, rr)</td><td>รับแรงดันที่ขา ADC ทั้งสองขา (แปลง count เป็นโวลต์แล้ว) กับค่า Rr ที่เสียบอยู่</td></tr>
+<tr><td>va, vb = self.node_from_pin(…)</td><td>แปลงแรงดันที่ขากลับเป็นแรงดันที่ node โดยแก้การย่อและการยกของ divider แต่ละช่อง (<a class="ref" href="#s-volts"></a>)</td></tr>
+<tr><td>if self.buffered:</td><td>บอร์ดที่มี follower (Case 1): divider ไม่ดึงกระแสจาก node B</td></tr>
+<tr><td>return va - vb, vb / rr</td><td>V<sub>DUT</sub> = V<sub>A</sub> − V<sub>B</sub> และ I = V<sub>B</sub> / Rr ตรงๆ</td></tr>
+<tr><td>return va - vb, vb / rr + …</td><td>บอร์ดรุ่นที่ไม่มี follower: divider ดึงกระแสส่วนหนึ่งจาก node B
+v_th กับ r_th คือแรงดันและความต้านทานเทียบเท่า (Thevenin) ของ divider นั้น ใช้คิดกระแสส่วนนี้แล้วบวกกลับ (<a class="ref" href="#s-return"></a>)</td></tr>
+</table>
+</div>
+<p><b class="k">ตัวเลขจริง</b> <a class="ref" href="#t-system"></a> คือค่าหลักของระบบ อ่านจากค่าคงที่ในโค้ดและจาก capture ของ C 100 nF</p>
+<div class="tbl" id="t-system"><div class="tcap">ค่าหลักของระบบ</div>
+<table class="data">
+<tr><th>ส่วน</th><th>ค่า</th><th>มาจาก</th></tr>
+<tr><td>ความถี่คลื่นขับ</td><td>7 ค่า: 1000, 333, 91, 30, 9.9, 3 และ 1 Hz</td><td><code>synth.TEST_FREQS_HZ</code>: firmware ทำได้ 1000/M Hz เมื่อ M เป็นจำนวนเต็ม 1–1000
+(91 และ 9.9 Hz ใช้แทน 100 และ 10 Hz เพื่อเลี่ยงการรบกวนจากไฟบ้าน 50 Hz <a class="ref" href="#ch-fw"></a>)</td></tr>
+<tr><td>แอมพลิจูดที่ node A</td><td>ราว ±4.7 V (capture C 100 nF อ่านได้ 4.69 V)</td><td>reader วัดจาก node A ทุก capture</td></tr>
+<tr><td>Rr 4 ตำแหน่ง</td><td>217.6 Ω, 1022 Ω, 10.29 kΩ, 101.3 kΩ</td><td><code>autorange.DEFAULT_RR_VALUES</code> (วัดในวงจร)</td></tr>
+<tr><td>ADC</td><td>12 บิต, 100,000 ครั้งต่อวินาที (สลับสองขา)</td><td>firmware <code>ADC_SAMPLE_HZ</code></td></tr>
+<tr><td>จุดต่อรอบของคลื่นขับ</td><td>50 จุด ทุกความถี่ (ที่ความถี่ต่ำ แต่ละจุดเฉลี่ยจากการอ่าน M คู่)</td><td>firmware <code>POINTS_PER_CYCLE</code></td></tr>
+<tr><td>ความยาว burst</td><td>32 รอบตั้งแต่ 30 Hz ขึ้นไป ความถี่ต่ำกว่านั้นเล็งไว้ราว 3 วินาที (9 รอบที่ 3 Hz, 4 รอบที่ 1 Hz)</td><td><code>autorange.cycles_for</code></td></tr>
+<tr><td>สาย USB</td><td>921600 baud</td><td>firmware <code>BAUD</code></td></tr>
+</table></div>
+<p>ชื่อตำแหน่ง Rr (220, 1k, 10k, 100k) ไม่ใช่ค่าจริง เช่น ตำแหน่ง 100k วัดในวงจรได้ 101.3 kΩ
+ทั้งเล่มใช้ชื่อตำแหน่งเวลาพูดถึง jumper แต่คำนวณกระแสด้วยค่าจริงในตาราง</p>
+
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+บอร์ดสร้างคลื่นขับและวัดแรงดันที่ node A กับ node B ส่วน PC คิด V<sub>DUT</sub> = V<sub>A</sub> − V<sub>B</sub> กับ I = V<sub>B</sub> / Rr
+แล้วตัดสินดีหรือเสีย PC ยังสั่งความถี่ และบอกผู้ใช้ว่าจะต้องเสียบ Rr ตำแหน่งไหน</div>
+
+<!-- ============================================================== 3 -->
+<h2 id="s-dataflow">ข้อมูลเปลี่ยนรูปทีละขั้น</h2>
+<p><b class="k">ปัญหา</b> ถ้าขั้นไหนผิด คำตอบสุดท้ายผิดตาม เช่น ใส่ค่า Rr ผิด กระแสทั้งชุดจะผิดสัดส่วน
+การไล่หาจุดผิดต้องรู้ว่าข้อมูลแต่ละขั้นควรหน้าตาเป็นอย่างไร</p>
+<p><b class="k">ภาพ</b> <a class="ref" href="#f-dataflow"></a> ไล่ capture จริงของ C 100 nF (ที่ 1 kHz กับ Rr ตำแหน่ง 1k) ผ่านทุกขั้น ตั้งแต่ตัวเลขที่สั่ง DAC จนได้คำตอบ</p>
+<figure id="f-dataflow"><img src="img/dataflow.svg" style="width: 100%">
+<figcaption>สังเกต: ข้อมูลเดิน (ก) → (ซ) และรูปทรงของคลื่นอยู่ครบทุกขั้น ตั้งแต่ตาราง DAC ที่กลับหัว จนเหลือวงรีที่หมุนตามเข็มนาฬิกาใน (ฉ)
+(ช่อง ข และ ค คือค่าที่ PC คำนวณย้อนกลับจาก count ส่วนช่องอื่นคือค่าที่แต่ละขั้นส่งต่อจริง)</figcaption></figure>
+<p><b class="k">หลักการ</b> แต่ละช่องในรูปคือหนึ่งขั้น:</p>
+<ol>
+  <li><b>(ก) รหัส DAC</b> firmware มีตาราง sine 100 ขั้นต่อรอบ
+      แต่ละค่าคือรหัส DAC 8 บิต (0–255 แทนแรงดัน 0–3.3 V) ตารางถูกวางกลับหัวไว้ เพราะ ch A กลับขั้ว <a class="ref" href="#s-drive"></a></li>
+  <li><b>(ข) node A และ node B</b> ch A ขยายจนแรงดันที่ node A แกว่งราว ±4.7 V รอบ 0 V
+      node B แกว่งตามกระแสที่ผ่าน Rr สำหรับ C ยอดของ node B มาก่อนยอดของ node A ราว 55°
+      ไม่ถึง 90° เพราะ node A คร่อมทั้ง C และ Rr (<a class="ref" href="#s-circuit"></a>)
+      จุดของทุกรอบตกที่ 50 มุมเดิมซ้ำกัน จึงเห็นเป็นแท่งสั้นๆ ความสูงของแท่งคือ noise (สัญญาณรบกวนสุ่ม)</li>
+  <li><b>(ค) แรงดันที่ขา ADC</b> follower กับ divider ย่อแรงดันลงราว 11 เท่า แล้วยกให้อยู่รอบ 1.5 V
+      ค่าบวกและลบจึงอยู่ในช่วง 0–3.3 V ที่ ADC อ่านได้ <a class="ref" href="#s-return"></a></li>
+  <li><b>(ง) count</b> บอร์ดส่ง count เป็นข้อความทีละบรรทัด หนึ่งบรรทัดคือหนึ่งจุด มี 5 ช่อง <a class="ref" href="#s-burst"></a>:
+    <ul>
+      <li><code>index</code> เลขลำดับบรรทัด นับวนที่ 10000</li>
+      <li><code>t_us</code> เวลาเป็นไมโครวินาทีนับจากเริ่มขับ วนทุก 100 ms</li>
+      <li><code>phase_rad</code> drive phase เป็นเรเดียน ซึ่งบอร์ดคิดจากเวลา</li>
+      <li><code>adc_v_counts</code> กับ <code>adc_i_counts</code> count ของขา A และขา B
+          (ชื่อตั้งไว้ตั้งแต่บอร์ดรุ่นแรก ใน Case 1 สองช่องนี้คือแรงดันของสอง node ไม่ใช่ V และ I โดยตรง)</li>
+    </ul></li>
+  <li><b>(จ) raw</b> <code>reader.py</code> บน PC แปลง count กลับเป็นแรงดันที่ node แล้วคิดแรงดันคร่อม DUT กับกระแส
+      ป้าย drive phase มาจากบอร์ด reader แค่หมุนป้ายทั้งชุดให้ node A เป็น +<i>A</i> sin(drive phase) พอดี
+      (ป้ายของบอร์ดคลาดไปคงที่ราว 14° ที่ 1 kHz)
+      ผลคือ raw dict: dict ของ Python ที่มี 5 ช่อง คือ <code>v</code> (แรงดันคร่อม DUT), <code>i</code> (กระแส),
+      <code>phase</code> (drive phase ของทุกจุด), <code>A</code> (แอมพลิจูดที่วัดจาก node A) และ <code>Rr</code> <a class="ref" href="#ch-reader"></a></li>
+  <li><b>(ฉ) signature</b> <code>calibrate.py</code> จัดจุดลง 360 ช่องตาม drive phase (ช่องละ 1 องศา) แล้วเฉลี่ยในแต่ละช่อง
+      ที่ 1 kHz จุดตกที่มุมเดิมทุกรอบ จึงมีข้อมูลแค่ 50 ช่อง ช่องที่เหลือเติมด้วยการ interpolate (ลากเส้นต่อระหว่างช่องที่มีข้อมูล แบบวนรอบ)
+      จากนั้นหารแรงดันด้วย <i>A</i> และคูณกระแสด้วย Rr/<i>A</i> ได้ signature 360 จุดที่ไม่มีหน่วย <a class="ref" href="#s-norm"></a></li>
+  <li><b>(ช) feature</b> <code>features.py</code> ย่อรูปทรงเป็นตัวเลข 14 ตัว เรียกว่า feature แต่ละตัวมีความหมายทางฟิสิกส์
+      เช่น <code>signed_area</code> คือพื้นที่ของวงพร้อมเครื่องหมายบอกทิศหมุน
+      เกือบทุกตัวไม่มีหน่วย ยกเว้น <code>phaseVI</code> เป็นองศา และ <code>n_segments</code> เป็นจำนวนนับ (ครั้งที่เส้นหักมุมเกิน 15°)
+      บางตัวมีความหมายกับบางชนิดเท่านั้น เช่น <code>knee_V</code> (ตำแหน่งหัวเข่า) มีความหมายกับไดโอด
+      ค่า −0.38 ของ C เป็นแค่ตัวเลขที่สูตรให้ออกมา โมเดลเรียนเองว่าเมื่อไรควรใช้ตัวไหน <a class="ref" href="#s-features"></a></li>
+  <li><b>(ซ) คำตอบ</b> <code>verify.py</code> ให้โมเดล Random Forest (ต้นไม้ตัดสินใจ 300 ต้นที่โหวตรวมกัน) ตัดสินจาก 14 ตัวเลข
+      แล้ว <code>autorange.judge</code> (ตัวรวมคำตอบสุดท้าย) รวมกับค่าที่วัดได้ <a class="ref" href="#s-answers"></a></li>
+</ol>
+<div class="skip">
+<p>ขั้น (ฉ)–(ซ) ของโมเดลอยู่ในฟังก์ชันเดียว:</p>
+<pre><span class="src">vi_ml/verify.py — verify()</span>def verify(raw):
+    m = _load()
+    sig = calibrate.calibrate(raw)          # ขั้นตอนแปลงเดียวกับตอนเทรนเป๊ะ
+    x = features.extract(sig).reshape(1, -1)
+
+    health = int(m['health'].predict(x)[0])            # 0=ดี, 1=เสีย
+    proba = m['health'].predict_proba(x)[0]
+    comp = str(m['type'].predict(x)[0])
+    a_score = float(-m['anomaly'].decision_function(x)[0])
+    a_flag = bool(m['anomaly'].predict(x)[0] == -1)
+    # …</pre>
+<table class="data code-ex">
+<tr><th>บรรทัด</th><th>ทำอะไร</th></tr>
+<tr><td>m = _load()</td><td>โหลดโมเดลสามตัวที่เทรนไว้ (และตรวจว่าเทรนด้วยโค้ดแปลงข้อมูลรุ่นเดียวกัน <a class="ref" href="#s-principles"></a>)</td></tr>
+<tr><td>sig = calibrate.calibrate(raw)</td><td>raw dict → signature 360 จุด (ช่อง ฉ)</td></tr>
+<tr><td>x = features.extract(sig)…</td><td>signature → 14 feature (ช่อง ช) จัดเป็นแถวเดียวให้โมเดล</td></tr>
+<tr><td>health = …predict(x)</td><td>Random Forest ตัวที่ตัดสินดี/เสีย: 0 = ดี, 1 = เสีย</td></tr>
+<tr><td>proba = …predict_proba(x)</td><td>ความน่าจะเป็นของสองคำตอบ ใช้คิด p_faulty</td></tr>
+<tr><td>comp = …type…</td><td>Random Forest อีกตัวเดาชนิดชิ้นส่วน (R, C, L, D = ไดโอด, LED, Z = ซีเนอร์) เชื่อได้เฉพาะเมื่อคำตอบคือดี</td></tr>
+<tr><td>a_score, a_flag</td><td>Isolation Forest (โมเดลที่เรียนจากของดีอย่างเดียว) บอกว่ารูปทรงแปลกจากของดีที่เคยเห็นแค่ไหน
+ค่านี้แสดงไว้ให้คนดูเท่านั้น <code>judge</code> ไม่ได้ใช้ตัดสิน</td></tr>
+</table>
+</div>
+<p><b class="k">ตัวเลขจริง</b> capture ใน <a class="ref" href="#f-dataflow"></a> บอร์ดส่งมา 32 รอบ แต่โปรแกรมให้คะแนน capture จริง
+(<code>eval_real.py</code>) อ่านแค่ 16 รอบแรกของทุกไฟล์ รอบละ 50 จุด จึงควรได้ 800 จุด</p>
+<ul>
+  <li>ระหว่างส่งทาง USB มีแถวหายไปช่วงหนึ่ง 15 แถว (เลขลำดับกระโดดจาก 1960 ไป 1976)
+      reader ไม่ต้องทำอะไรพิเศษ ใช้แถวที่ได้รับต่อตามปกติ เหลือ 785 จุด ทุกจุดยังมีป้าย drive phase ของตัวเอง จึงยังใช้ได้</li>
+  <li>ค่าเฉลี่ยของ node B ใน (ข) อยู่ราว +0.2 V ทั้งที่ C ไม่ให้ไฟตรงผ่าน ค่าเฉลี่ยจริงจึงต้องเป็น 0 V
+      ส่วนเกินคือ offset ของ ADC ที่ลอยไปหลัง zero-cal (การตั้งศูนย์ตอนไม่มี DUT) capture นี้ไม่มีค่าจากขา GPIO32 จึงแก้ไม่ได้
+      แต่ node A ลอยไปเกือบเท่ากัน ผลต่าง V<sub>A</sub> − V<sub>B</sub> จึงแทบไม่กระทบ</li>
+  <li>signature มี <code>signed_area</code> เป็นลบ (−1.31) แปลว่าวงหมุนตามเข็มนาฬิกาแบบ C
+      โมเดลตอบว่าเป็น C ที่ดี (p_faulty 0.15) และเครื่องอ่านค่าได้ C 99.2 nF + R อนุกรม 96 Ω</li>
+</ul>
+
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+บอร์ดส่ง count, PC แปลงกลับเป็นแรงดันกับกระแส แล้วย่อเป็น signature 360 จุด → 14 feature → คำตอบ
+รูปทรงของคลื่นต้องอยู่ครบทุกขั้น</div>
+
+<!-- ============================================================== 4 -->
+<h2 id="s-answers">คำตอบสุดท้าย 4 แบบ</h2>
+<p><b class="k">ปัญหา</b> บางครั้งไม่ควรถามโมเดลเลย เช่น ไม่มีกระแสเพราะชิ้นส่วนขาด
+หรือวัดด้วย Rr และความถี่ที่ทำให้รูปทรงออกมาแบบที่โมเดลไม่เคยเห็น
+ถ้าเครื่องเชื่อโมเดลเสมอ ตัวต้านทาน 1 MΩ ที่ดีจะถูกตอบว่าเสีย เพราะโมเดลให้ p_faulty 0.80 กับรูปทรงที่มันไม่เคยเห็น</p>
+<p><b class="k">เปรียบเทียบ</b> ผลตรวจจากห้องแล็บมีได้มากกว่า "ปกติ" กับ "ผิดปกติ"
+บางครั้งแล็บตอบว่าตัวอย่างใช้ไม่ได้ ต้องเก็บใหม่ หรือบอกว่าผลก้ำกึ่ง ให้หมอดูเอง เครื่องนี้ก็มีสี่คำตอบแบบเดียวกัน</p>
+<p><b class="k">หลักการ</b> <code>autorange.judge</code> เช็กตามลำดับนี้ แล้วหยุดที่ข้อแรกที่เข้า (ผังเต็มอยู่ใน <a class="ref" href="#s-judge"></a>):</p>
+<ol>
+  <li>ไม่มีกระแสที่แยกจาก noise ได้ (ส่วนของกระแสที่ความถี่ขับต้องแรงกว่า noise อย่างน้อย 8 เท่า) หรือ |Z| เกิน 10 MΩ → FAULTY แบบขาด (open)</li>
+  <li>เป็นไดโอด LED หรือซีเนอร์ → ใช้คำตอบของโมเดล
+    <ul>
+      <li>เครื่องรู้ว่าเป็นชิ้นพวกนี้จากการวัดตรงๆ ไม่ได้ถามโมเดล: กระแสของชิ้นไม่เชิงเส้นมีฮาร์มอนิก
+          (คลื่นที่ความถี่เป็นจำนวนเท่าของความถี่ขับ) แรงเกิน 15 % ของส่วนหลัก ส่วน R, C และ L มีไม่ถึง 5 %</li>
+      <li>ชิ้นพวกนี้ถูกวัดที่ 1 kHz กับ Rr ตำแหน่ง 1k เสมอ ตรงกับเงื่อนไขของข้อมูลเทรน จึงไม่มีเรื่องช่วงการวัด</li>
+      <li>ข้อนี้มาก่อนข้อช็อต เพราะเกณฑ์ |Z| ใช้กับไดโอดไม่ได้ และชิ้นที่ช็อตจริงไม่มีฮาร์มอนิก</li>
+    </ul></li>
+  <li>|Z| ต่ำกว่า 1 % ของ Rr หรือต่ำกว่า 5 Ω แล้วแต่ค่าไหนมากกว่า → FAULTY แบบช็อต (short)</li>
+  <li>|Z|/Rr ต่ำกว่า 0.25 หรือเกิน 4 → OUT_OF_RANGE พร้อมค่าที่วัดได้ เพราะรูปทรงแบบนี้โมเดลไม่เคยเห็น</li>
+  <li>ที่เหลือใช้คำตอบของโมเดล</li>
+</ol>
+<p>ทุกครั้งที่ใช้คำตอบของโมเดล (ข้อ 2 และ 5) ถ้า p_faulty อยู่ระหว่าง 0.3 ถึง 0.7 เครื่องตอบ REVIEW แทน</p>
+<ul>
+  <li>OUT_OF_RANGE เป็นเรื่องของการวัด ต้องเปลี่ยน Rr หรือความถี่ (ผู้ใช้ย้าย jumper ตามที่เครื่องบอก) หรือชิ้นนั้นอยู่นอกช่วงของบอร์ด
+      สำหรับตัวต้านทาน ช่วงของบอร์ดคือราว 55 Ω ถึง 400 kΩ: 0.25 เท่าของ Rr ที่เล็กที่สุด ถึง 4 เท่าของ Rr ที่ใหญ่ที่สุด</li>
+  <li>REVIEW เป็นเรื่องของชิ้นส่วน รูปทรงอยู่ก้ำกึ่งระหว่างดีกับเสีย คนต้องตรวจเอง เช่น เทียบกับชิ้นที่รู้ว่าดี</li>
+</ul>
+<p><b class="k">ตัวเลขจริง</b> ทุกคำตอบมีตัวอย่างจาก capture จริง (<a class="ref" href="#t-answers"></a>)</p>
+<ul>
+  <li>โมเดลเรียนจากข้อมูลจำลองอย่างเดียว ไม่เคยเห็น capture จริงตอนเทรน</li>
+  <li>REVIEW ในตารางมาจากไดโอดที่ต่อตัวต้านทานจริง 100 Ω อนุกรม ข้อมูลเทรนนับไดโอดว่าเสื่อมเมื่อความต้านทานอนุกรมภายในอย่างน้อย 200 Ω
+      ชิ้นนี้จึงอยู่ในช่องว่างระหว่างดีกับเสีย และ REVIEW คือคำตอบที่ควรได้</li>
+  <li>capture จริงที่ติดป้ายดีหรือเสียไว้และใช้ให้คะแนนมี 53 ชุด ไม่มีชุดไหนตก REVIEW
+      ชิ้นในช่องว่างแบบไดโอดตัวนี้แยกไว้ต่างหาก ไม่นับรวม (<a class="ref" href="#ch-results"></a>)</li>
+</ul>
+<div class="tbl" id="t-answers"><div class="tcap">คำตอบสุดท้ายแต่ละแบบ พร้อมตัวอย่างจากการวัดจริง</div>
+<table class="data">
+<tr><th>คำตอบ</th><th>แปลว่า</th><th>ตัวอย่างจริง</th><th>ตัวเลขที่ทำให้ได้คำตอบนี้</th></tr>
+<tr><td>GOOD</td><td>วัดในช่วงที่โมเดลรู้จัก และโมเดลบอกว่าดี</td><td>R 1 kΩ</td><td>p_faulty 0.00, |Z|/Rr 0.96</td></tr>
+<tr><td>FAULTY (open)</td><td>ไม่มีกระแส หรือ |Z| เกิน 10 MΩ</td><td>ไม่มีชิ้นส่วน</td><td>กระแสที่ความถี่ขับแรงกว่า noise แค่ 1.5 เท่า (ต้องอย่างน้อย 8 เท่า) ซึ่งคือระดับของ noise ล้วนๆ</td></tr>
+<tr><td>FAULTY (short)</td><td>|Z| ต่ำกว่า 1 % ของ Rr หรือ 5 Ω แล้วแต่ค่าไหนมากกว่า</td><td>ลัดสายแทน DUT</td><td>|Z| 4.8 Ω ที่ Rr ตำแหน่ง 1k (เกณฑ์ราว 10 Ω)</td></tr>
+<tr><td>FAULTY</td><td>โมเดลบอกว่าเสีย</td><td>1N4148 ต่อ 470 Ω อนุกรม</td><td>p_faulty 1.00</td></tr>
+<tr><td>OUT_OF_RANGE</td><td>|Z|/Rr นอกช่วง 0.25–4 บอกค่าที่วัดได้แทน</td><td>R 1 MΩ ที่ Rr ตำแหน่ง 100k</td><td>|Z| 996 kΩ, |Z|/Rr 9.8</td></tr>
+<tr><td>REVIEW</td><td>โมเดลลังเล ให้คนตรวจ</td><td>1N4148 ต่อ 100 Ω อนุกรม</td><td>p_faulty 0.35 อยู่ในช่วง 0.3–0.7</td></tr>
+</table></div>
+
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+GOOD และ FAULTY คือคำตอบเรื่องชิ้นส่วน OUT_OF_RANGE คือวัดด้วย Rr หรือความถี่ที่ไม่เหมาะ หรือชิ้นอยู่นอกช่วงของบอร์ด
+REVIEW คือโมเดลลังเล (p_faulty 0.3–0.7) ให้คนตรวจ</div>
+
+<!-- ============================================================== 5 -->
+<h2 id="s-files">แผนที่ไฟล์</h2>
+<p><b class="k">ปัญหา</b> repository มีไฟล์หลายสิบไฟล์ คนที่เพิ่งเปิดดูครั้งแรกไม่รู้ว่าจะเริ่มอ่านตรงไหน</p>
+<p><b class="k">เปรียบเทียบ</b> เหมือนป้ายแผนผังในห้าง ที่บอกว่าแต่ละชั้นมีร้านอะไร ก่อนจะเดินเข้าไปหา</p>
+<p><b class="k">หลักการ</b> ไฟล์แบ่งตามทางที่ข้อมูลเดิน:</p>
+<ul>
+  <li><code>firmware/</code> โปรแกรมบน ESP32</li>
+  <li><code>hardware/</code> โปรแกรมบน PC ที่คุยกับบอร์ด: อ่านข้อมูล เลือกความถี่และ Rr รวมคำตอบ และเครื่องมือทดสอบบนโต๊ะ</li>
+  <li><code>vi_ml/</code> ส่วน machine learning: สร้างข้อมูลเทรน แปลงข้อมูล เทรน และตัดสิน</li>
+  <li><code>tests/</code> test อัตโนมัติ (pytest) ที่คุมคุณสมบัติสำคัญไม่ให้พังเมื่อแก้โค้ด</li>
+</ul>
+<p><b class="k">ตัวเลขจริง</b> <a class="ref" href="#t-files"></a> คือไฟล์สำคัญ ตอนนี้ pytest มี 348 test ใน 13 ไฟล์ และผ่านทั้งหมด</p>
+<div class="tbl" id="t-files"><div class="tcap">ไฟล์สำคัญ หน้าที่ และบทที่อธิบาย</div>
+<table class="data">
+<tr><th>ไฟล์</th><th>หน้าที่</th><th class="c">บท</th></tr>
+<tr><td><code>firmware/esp32/case1/case1_frontend_mf/</code></td><td>firmware ที่ใช้อยู่: ขับ 1 kHz … 1 Hz, อ่าน ADC แบบ DMA, ส่ง burst, อ่านขาอ้างอิง GPIO32</td><td class="c">4</td></tr>
+<tr><td><code>hardware/reader.py</code></td><td>ข้อความจากบอร์ด → raw dict, zero-cal (ตั้งศูนย์ตอนไม่มี DUT), แก้ offset ที่ลอยไป, หมุนป้ายเฟสที่บอร์ดส่งมาให้ตรงกับ node A</td><td class="c">5</td></tr>
+<tr><td><code>vi_ml/synth.py</code></td><td>สร้างข้อมูลเทรนจำลอง: ฟิสิกส์ของชิ้นส่วน + ขั้นตอนเลือกความถี่และ Rr แบบเดียวกับเครื่อง + แบบจำลองความไม่สมบูรณ์ของบอร์ด</td><td class="c">6</td></tr>
+<tr><td><code>vi_ml/calibrate.py</code>, <code>features.py</code></td><td>raw dict → signature 360 จุด → 14 feature</td><td class="c">6</td></tr>
+<tr><td><code>vi_ml/train.py</code>, <code>verify.py</code></td><td><code>train.py</code> เทรนโมเดลสามตัวแล้วเก็บไว้ใน <code>vi_ml/models/</code> ส่วน <code>verify.py</code> โหลดโมเดลมาตัดสิน</td><td class="c">6</td></tr>
+<tr><td><code>hardware/autorange.py</code></td><td>เลือกความถี่และ Rr ให้แต่ละชิ้น, อ่านค่า Z ด้วย lock-in, <code>judge()</code> = คำตอบสุดท้าย</td><td class="c">7</td></tr>
+<tr><td><code>hardware/collect.py</code>, <code>captures/</code></td><td>เก็บ capture ทีละชิ้นพร้อมป้ายบอกว่าเป็นชิ้นอะไร ดีหรือเสีย (<code>labels.csv</code>)</td><td class="c">8</td></tr>
+<tr><td><code>hardware/eval_real.py</code>, <code>eval_flow.py</code></td><td><code>eval_real.py</code> วัดผลโมเดลบน capture จริง ส่วน <code>eval_flow.py</code> วัดผลทั้งระบบรวมการเลือกความถี่และ Rr บนข้อมูลจำลอง</td><td class="c">8</td></tr>
+<tr><td><code>vi_ml/eval_synth.py</code>, <code>compare_models.py</code></td><td><code>eval_synth.py</code> วัดผลบนข้อมูลจำลองที่โมเดลไม่เคยเห็น ส่วน <code>compare_models.py</code> เทียบ Random Forest กับโมเดลอื่น</td><td class="c">6, 8</td></tr>
+<tr><td><code>hardware/heldout.py</code></td><td>ล็อกโมเดลแล้ววัดชุดทดสอบใหม่ที่ไม่เคยใช้ปรับอะไรเลย (held-out)</td><td class="c">8</td></tr>
+<tr><td><code>hardware/demo_replay.py</code></td><td>เล่น capture จริงย้อนหลังผ่านทุกขั้น เหมือนเครื่องทำงานจริงโดยไม่ต้องมีบอร์ด</td><td class="c">8</td></tr>
+<tr><td><code>hardware/drift_run.py</code>, <code>same_pin.py</code>, <code>freq_sweep.py</code></td><td>เครื่องมือทดสอบบนโต๊ะ: offset ลอยในระยะยาว, ค่าที่อ่านเพี้ยนที่ 333 Hz (<a class="ref" href="#ch-limits"></a>), ไล่วัดทุกความถี่</td><td class="c">5, 8</td></tr>
+<tr><td><code>tests/</code></td><td>348 test ใน 13 ไฟล์: รูปร่างข้อมูล, ทิศหมุน C/L, ความแม่นยำขั้นต่ำ, คำตอบของ capture จริงทุกชุด</td><td class="c">8</td></tr>
+<tr><td><code>docs/</code></td><td>เหตุผลการออกแบบ (DESIGN), รูปแบบข้อมูล (DATA_CONTRACT), งานที่เหลือ (ROADMAP, PLAN), การต่อวงจรและผลวัด (CASE1_WIRING)</td><td class="c">—</td></tr>
+</table></div>
+
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+firmware/ อยู่บนบอร์ด hardware/ คุยกับบอร์ดและรวมคำตอบ vi_ml/ คือส่วนที่เรียนและตัดสิน
+หลังแก้โค้ดทุกครั้งให้รัน pytest</div>
+
+<!-- ============================================================== 6 -->
+<h2 id="s-principles">หลักที่ยึดตลอดทั้งโปรเจกต์</h2>
+<p><b class="k">ปัญหา</b> บางอย่างในโค้ดดูเหมือนแก้ได้ง่าย แต่ถ้าแก้โดยไม่รู้เหตุผล โมเดลจะพังแบบเงียบๆ
+คือยังตอบได้ทุกชิ้น แต่ตอบผิดโดยไม่มีอะไรเตือน</p>
+<p><b class="k">เปรียบเทียบ</b> เหมือนร้านอาหารที่ชิมสูตรด้วยช้อนตวงชุดหนึ่ง แต่ตอนขายจริงใช้ช้อนอีกชุด
+รสชาติเพี้ยนทั้งที่ทำตามสูตรทุกขั้น</p>
+<p><b class="k">หลักการ</b> ทุกบทหลังจากนี้วนกลับมาที่หลักไม่กี่ข้อนี้:</p>
+<ol>
+  <li><b>Golden rule:</b> โค้ด <code>calibrate</code> กับ <code>features</code> ต้องเป็นชุดเดียวกันทั้งตอนเทรนและตอนใช้งาน
+      ไม่อย่างนั้นโมเดลจะเห็นข้อมูลคนละแบบกับที่เรียนมา ตอนนี้โค้ดบังคับข้อนี้เอง (ดูกล่องข้ามได้ด้านล่าง)</li>
+  <li><b>เฟสมาจากคลื่นขับ ไม่ได้มาจากรูปทรง:</b> ทุกจุดมีป้าย drive phase เพราะ ESP32 สร้างคลื่นเอง
+      อีกวิธีที่ดูง่ายกว่าคือเรียงจุดตามมุมบนกราฟ (มุมของเส้นที่ลากจากจุดกลางกราฟไปยังจุดนั้น)
+      แต่ใช้ไม่ได้กับเส้นตรงและไดโอด เพราะจุดขาไปกับขากลับอยู่ที่มุมเดียวกัน (<a class="ref" href="#s-calibrate"></a>)</li>
+  <li><b>หารด้วยค่าคงที่ ไม่ยืดแต่ละแกนแยกกัน:</b> หารแรงดันด้วย <i>A</i> และคูณกระแสด้วย Rr/<i>A</i> สัดส่วนของแรงดันต่อกระแสจึงยังอยู่
+      ถ้ายืดแต่ละแกนให้เต็มกรอบ R 1 kΩ กับ 2 kΩ จะหน้าตาเหมือนกัน และชิ้นที่ขาดกลายเป็นเส้นยุ่งของ noise (<a class="ref" href="#s-norm"></a>)</li>
+  <li><b>วัดทั้งสองปลายของ DUT:</b> V<sub>DUT</sub> = V<sub>A</sub> − V<sub>B</sub> และ I = V<sub>B</sub> / Rr
+      ความไม่แม่นของวงจรขับจึงไม่ทำให้ผลผิด</li>
+  <li><b>จำแนก ไม่ได้ทำนายค่า:</b> โมเดลตอบเป็นป้าย (ดี/เสีย, ชนิด) ส่วนค่าเป็นโอห์มหรือนาโนฟารัดมาจากการวัดตรงๆ ด้วย lock-in (<a class="ref" href="#s-lockin"></a>)</li>
+  <li><b>บอกตามจริงเมื่อตัดสินไม่ได้:</b> นอกช่วงที่โมเดลเคยเห็นเครื่องตอบ OUT_OF_RANGE พร้อมค่าที่วัดได้ และเมื่อโมเดลลังเลเครื่องตอบ REVIEW แทนการเดา</li>
+</ol>
+<div class="skip">
+<p><code>verify.py</code> เช็ก golden rule ทุกครั้งที่โหลดโมเดล: <code>train.py</code> เก็บ "ลายนิ้วมือ" ของโค้ด calibrate.py กับ features.py ไว้กับโมเดล
+(<code>features.extractor_id()</code> คิดจากโครงสร้างของโค้ด ไม่นับคอมเมนต์และ docstring) ถ้าไม่ตรงกับโค้ดตอนนี้ verify ไม่ยอมทำงาน</p>
+<pre class="wide"><span class="src">vi_ml/verify.py — _load()</span>def _load():
+    if not _CACHE:
+        meta = joblib.load(os.path.join(MODEL_DIR, 'meta.joblib'))
+        if meta.get('extractor') != features.extractor_id():
+            raise RuntimeError("the models in vi_ml/models were trained with a different calibrate.py / "
+                               "features.py: retrain with `python3 vi_ml/train.py`")
+        _CACHE['health'] = joblib.load(os.path.join(MODEL_DIR, 'health_rf.joblib'))
+        # …
+    return _CACHE</pre>
+<table class="data code-ex">
+<tr><th>บรรทัด</th><th>ทำอะไร</th></tr>
+<tr><td>if not _CACHE:</td><td>โหลดจากดิสก์ครั้งแรกครั้งเดียว ครั้งต่อไปใช้ของที่โหลดไว้</td></tr>
+<tr><td>meta = joblib.load(…)</td><td>อ่านข้อมูลประกอบที่ train.py เก็บไว้คู่กับโมเดล</td></tr>
+<tr><td>if meta.get('extractor') != …</td><td>ลายนิ้วมือของโค้ดตอนเทรนต้องตรงกับของโค้ดตอนนี้</td></tr>
+<tr><td>raise RuntimeError(…)</td><td>ไม่ตรง: หยุดและบอกให้เทรนใหม่ แทนที่จะตอบผิดเงียบๆ</td></tr>
+<tr><td>_CACHE['health'] = …</td><td>ตรงกัน: โหลดโมเดลทั้งสามตัว</td></tr>
+</table>
+</div>
+<p><b class="k">ตัวเลขจริง</b> ลายนิ้วมือของโค้ดตอนนี้คือ <code>e5e2a399b71f36ed</code>
+แก้โค้ดใน features.py เพียงบรรทัดเดียว (ที่ไม่ใช่คอมเมนต์) ก็ได้ลายนิ้วมือใหม่ และเครื่องจะไม่ตัดสินจนกว่าจะรัน <code>python3 vi_ml/train.py</code>
+ตัวอย่างที่ทำให้ต้องมีการเช็กนี้อยู่ใน<a class="ref" href="#s-history"></a></p>
+
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+calibrate กับ features ต้องเป็นโค้ดชุดเดียวกันทั้งตอนเทรนและตอนใช้ (โค้ดเช็กเอง) เฟสมาจากคลื่นขับ
+หารด้วยค่าคงที่ และเครื่องบอกตามจริงเมื่อตัดสินไม่ได้</div>
+
+<div class="qa"><b class="t">คำถามทบทวน</b>
+<p class="q">1. ทำไมเครื่องต้องวัดทั้ง node A และ node B ไม่วัดแค่ node A</p>
+<p class="a">แรงดันคร่อม DUT คือ V<sub>A</sub> − V<sub>B</sub> และกระแสคือ V<sub>B</sub> / Rr ถ้ารู้แค่ node A จะไม่รู้ว่าแรงดันแบ่งไปตก DUT เท่าไร
+และไม่รู้กระแสเลย การวัด node A จริงยังทำให้ไม่ต้องเชื่อตัวเลขที่สั่ง DAC ความไม่แม่นของวงจรขับจึงไม่ทำให้ผลผิด</p>
+<p class="q">2. capture ของ C 100 nF มี 785 จุด แต่ signature มี 360 จุด ลดลงได้อย่างไรโดยรูปทรงไม่เสีย</p>
+<p class="a">ทุกจุดมีป้าย drive phase calibrate.py จึงจัดแต่ละจุดลงช่องตามมุมของคลื่นขับ (ช่องละ 1 องศา) แล้วเฉลี่ยในช่อง
+16 รอบที่ซ้อนกันจึงกลายเป็นรอบเดียวที่ noise น้อยลง ส่วนช่องที่ไม่มีจุดตกถูกเติมด้วยการ interpolate
+แถวที่หายไประหว่างส่งก็ไม่ทำให้รูปทรงเลื่อน เพราะแต่ละจุดรู้มุมของตัวเอง</p>
+<p class="q">3. เครื่องตอบ OUT_OF_RANGE กับ REVIEW ผู้ใช้ควรทำอะไรต่อต่างกันอย่างไร</p>
+<p class="a">OUT_OF_RANGE เป็นปัญหาของการวัด: ย้าย Rr หรือเปลี่ยนความถี่ตามที่เครื่องบอก หรือรับว่าชิ้นนั้นอยู่นอกช่วงของบอร์ด (เช่น R 1 MΩ)
+ส่วน REVIEW เป็นเรื่องของชิ้นส่วน: วัดด้วย Rr และความถี่ที่ถูกแล้ว แต่รูปทรงก้ำกึ่ง ต้องให้คนตรวจชิ้นนั้นเอง เช่น เทียบกับชิ้นที่รู้ว่าดี</p>
+</div>

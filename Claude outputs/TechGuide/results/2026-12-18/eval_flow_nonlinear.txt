@@ -1,0 +1,11 @@
+200 parts per class through the ranging flow, noisy readings, seed 7
+class                right  REVIEW   wrong  OUT_OF_RANGE   at 1 kHz with Rr 1k
+D good              100.0%    0.0%    0.0%          0.0%   100.0%
+D reversed           98.5%    0.5%    1.0%          0.0%   100.0%
+D degraded          100.0%    0.0%    0.0%          0.0%   100.0%
+LED good             97.0%    2.0%    1.0%          0.0%   100.0%
+LED reversed        100.0%    0.0%    0.0%          0.0%   100.0%
+LED degraded         96.0%    3.5%    0.5%          0.0%   100.0%
+Z good              100.0%    0.0%    0.0%          0.0%   100.0%
+Z reversed           95.5%    4.5%    0.0%          0.0%   100.0%
+Z leak               98.5%    1.5%    0.0%          0.0%   100.0%
