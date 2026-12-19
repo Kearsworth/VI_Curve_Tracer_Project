@@ -29,7 +29,7 @@ The hardware that brings node A and node B into the ADC's input range. In Case 1
 _Avoid_: feedback, sense path
 
 **Drive amplitude (A)**:
-The measured peak voltage at node A during a capture, in real volts. Voltage and current are divided by it to make a signature unit-free. Synth trains A = 4–6 V; the Case 1 firmware drives about 4.66 V.
+The measured peak voltage at node A during a capture, in real volts. Voltage and current are divided by it to make a signature unit-free. Synth trains A = 4.3–5.0 V; the Case 1 firmware drives about 4.66 V.
 _Avoid_: nominal amplitude, DAC amplitude, drive setting
 
 **Capture**:
@@ -53,7 +53,7 @@ A third divider like the return-path ones but with its input at ground, read on 
 _Avoid_: V_REF (that is the 1.65 V drive-stage reference)
 
 **Auto-range**:
-Picking the drive frequency and Rr for a part so that |Z|/Rr is near 1 and its loop is readable. `hardware/autorange.py` does it with the same `synth.auto_range` rule the training data uses.
+Picking the drive frequency and Rr for a part so that |Z|/Rr is near 1 and its loop is readable. `hardware/autorange.py` does it (`auto_flow`) with the same `synth.tester_range` flow the training data uses, starting from a 1 kHz reading at Rr 1k as synth does: a reading where the jumper was left is used only if it is clean and in range.
 _Avoid_: range switching (the jumper move is only one step of it)
 
 **Signature generator** (two-board setup, retired 2026-10-04):

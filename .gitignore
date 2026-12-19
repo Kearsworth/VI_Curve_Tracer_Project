@@ -11,3 +11,5 @@ data/
 .DS_Store
 .pytest_cache/
 .claude/
+# local workspace: the board pane, logs, zero-cal, captures (docs/RUN_ON_WINDOWS.md)
+/tools/

@@ -262,7 +262,7 @@ def tester_range(measure, rr_start=DEFAULT_RR, log=lambda msg: None, replans=2):
             log(f"opens up at {f_low:g} Hz: plan {F:.4g} Hz, Rr {Rr:g}")
             z = measure(F, Rr)
         else:
-            log(f"still {abs(z_low):.3g} ohm at {f_low:g} Hz: a real short")
+            log(f"still {abs(z_low):.3g} ohm at {f_low:g} Hz: not a big capacitor (a short, or a low R)")
     for _ in range(replans):
         r = abs(z) / Rr
         if RANGE_BAND[0] <= r <= RANGE_BAND[1] or abs(z.imag) < 0.1 * abs(z):

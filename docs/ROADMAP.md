@@ -113,6 +113,85 @@ Ordered roughly by priority. Check items off as they land.
       used by both the plan step and `judge` (tests in `tests/test_autorange.py`).
       Then 1 nF (Rr 100k, needs a jumper move) and a big electrolytic (needs low amplitude —
       not supported yet).
+      **Review of the real-data path (2026-12-09; an agy Gemini job, every claim re-run by Claude,
+      `tools/team/hwpath-review/`).** Fixed the same day, with tests:
+      - `auto` probed where the jumper was left and planned from that reading. At Rr 10k–100k a
+        Zener can look linear (69 of 150 good Zeners on synth's board model were ranged as
+        resistors), and a small R read at Rr 101k is noise (10 of 120 good R ended OUT_OF_RANGE).
+        `autorange.auto_flow` now probes again at Rr 1k unless the reading is in |Z|/Rr 0.5–2 with
+        harmonics ≤ 0.05, and a nonlinear capture on the way goes to 1 kHz / Rr 1k
+        (`docs/DESIGN.md`). `eval_flow.py` runs `auto_flow` itself (`--start` picks the jumper),
+        and since 2026-12-10 also diodes, LEDs and Zeners drawn as synth trains them: from every
+        start all end at 1 kHz with Rr 1k, right 95.5–100 % per class, at most 1 % wrong.
+      - `judge`: an open at Rr 101k could read SNR 8–15 from crosstalk and the socket's pF and was
+        answered OUT_OF_RANGE (14 of 300 synth opens); |Z| > 10 MΩ is now FAULTY (open).
+      - `lockin_z` fits [1, cos, sin]: with lost serial rows the plain mean read a 0.1 µF 1 % low.
+      - `capture` takes a burst again when its trailer reports ovf / resyncs / timeouts (all 113
+        saved bursts read 0).
+      - `collect.py`: commands acknowledged (`autorange.capture`); the zero-cal labels.csv names
+        is found beside the captures or copied in; ESR/leak limits from synth's constants (no
+        existing label changes).
+      - `reader.py`: bursts at two drive frequencies in one capture are refused; a GPIO32 reading
+        more than 150 counts from the zero's is refused (a floating pin would shift both nodes by
+        volts); `--port` keeps the burst's reference reading.
+      - Docs: A range 4.3–5.0 V, the `off_slope` definition, Rr 217.6 Ω; the real-capture test
+        checks A against synth's range.
+
+      Not changed: `trapezoid_gain` for the 1k firmware's `vi_align=interp` (−0.4 % in theory, but
+      its own 988 Ω capture reads right without it). **Open, the owner's call:** `reader` keeps
+      the whole cycles between the first and the last phase wrap, so a 32-cycle burst keeps 30 and
+      a 1 Hz burst (4 cycles) keeps 2; changing it touches every capture and synth's board model.
+      *Measured 2026-12-10* on the 52 real captures with a zero-cal: using every sample instead
+      moves |Z| by a median 0.06 % (at most 0.22 % on a real part; only the open and short
+      captures, whose |Z| is noise, move more) and p_faulty by at most 0.058, and flips no verdict.
+      Claude's advice: leave it.
+      **Cross-family review of the 2026-12-09/10 work (2026-12-10; an agy Gemini job,
+      `tools/team/diff-review/`, all 11 repros re-run by Claude).** Fixed the same day, with tests:
+      - The Rr position: nothing in a capture shows it (Rr cancels out of I·Rr/A), and a capture
+        that failed after a jumper move left the old position recorded, so the next part read a
+        100 kΩ resistor as 1 kΩ, GOOD, with no error. Every move is now recorded at once in
+        `tools/board_settings.json` (`autorange.save_rr`; `auto`, `heldout.py`, `collect.py`), the
+        board page reads it before each command, and `heldout.py collect` asks where the jumper is
+        before the first part (`--rr` skips the question).
+      - CI: `test_main_on_a_faked_board` needed trained models, which a fresh checkout lacks.
+      - `same_pin.py` uses amplitudes, as the research note says: the phase labels' origin moves
+        ±1° from burst to burst (65 captures of 2026-11-27), and phasors read up to ~0.1 % high.
+        Each P1 run counts as its mean (before, 8 of 10 P1 bursts had no weight), and the ± has
+        the P1 runs' error in it.
+      - `eval_real.py` refuses the held-out folder (it would use `vi_ml/models`, count repeats and
+        skip `judge`); `heldout.py`'s report lists every capture instead.
+      - `reader.parse_capture`: rows from before any header must match the next burst's frequency.
+      - `capture` raises after three bursts that dropped samples (it kept the third), and
+        `drift_run.py` skips such bursts and never waits for Enter on a USB hiccup.
+      - `auto_flow`: harmonics seen only in a small current (|Z|/Rr above 4) must show again in the
+        burst judged at 1 kHz / Rr 1k, or the part is ranged as an R/C/L from there (replayed from
+        Rr 100k, a 38 kΩ resistor had been answered OUT_OF_RANGE without ranging). The review's own
+        fix (judge the far probe's burst) made that resistor FAULTY in a replay, so it wasn't taken.
+        `eval_flow.py` from the three starts: good R/C/L 99.5–100 % (98.5–100 % before); the 5,400
+        diodes, LEDs and Zeners of `--only nonlinear` get the same verdicts, part for part.
+      - `heldout.py freeze` also hashes `hardware/eval_real.py` (score rebuilds the raw data with
+        it) and the firmware sketch.
+      - The drive-frequency strata in `docs/PLAN.md` §8 / `docs/LITERATURE.md` §8 had edges from a
+        12 % grid and missed L 3.18–7.96 H; now from bisection.
+      - `drift_run.py` passes only if every burst is answered GOOD by `judge` (an all-FAULTY run
+        passed); stale test counts in `README.md` / `docs/PLAN.md`.
+      - Found while checking the fixes: `read_burst` looks again for waiting bytes just before it
+        resends a command. A PC held up between reading and deciding sent the command twice while
+        the answer was arriving (once, in a clean-checkout run beside three evaluations; a test now
+        holds the PC up), and the board then settles again (up to 2 s at 1 Hz).
+      - Also found: `rr 10k` typed on the board page, or `auto --rr 10000`, was used as 10000 Ω, not
+        the 10k position's 10290 Ω, so every value read 2.9 % low (2.2 % at 1k), past the ±1.5 % the
+        tester claims. `autorange.snap_rr` takes a value within 5 % of a position as that
+        position's measured value (`auto`, `heldout.py`, the board page). The model's inputs don't
+        depend on the Rr assumed (I·Rr/A = V_B/A, |Z|/Rr = V/V_B); the value read, the plan and the
+        10 MΩ open limit do.
+
+      **Open:** a good C of about 10–47 µF is answered wrong 1–2.5 % of the time on synth's board
+      model (10 µF, 500 runs from Rr 1k: 2 FAULTY "short", 1 OUT_OF_RANGE). The 1 Hz check at
+      Rr 220 (|Z|/Rr 15–70) reads the angle 2–6° off; `synth.z_model` takes the real part for an
+      ESR of hundreds of ohms and plans 1 kHz, where the cached reading looks resistive and stops
+      the re-plan (`docs/DESIGN.md`). A fix touches `synth.tester_range` (retrain) or adds jumper
+      moves. First capture a real 10 µF film C at 1 Hz with Rr 220 and read its angle.
 - [x] **Offset drift → automatic zero (found and built 2026-11-27):** node offsets moved by up to
       ~0.25 V within minutes, the same way on both channels (likely the ESP32 3V3 feeding the
       dividers; the ADC isn't ratiometric). A third divider with its input at GND now sits on
@@ -168,6 +247,20 @@ Ordered roughly by priority. Check items off as they land.
 - [ ] Re-run evaluation on real held-out data; compare to the synthetic numbers.
       *First pass 2026-11-27:* `python3 hardware/eval_real.py` → 52/52 verdicts correct (still
       too few to compare with the ~98 % synthetic number; soft faults are strong versions only).
+      *2026-12-09:* the 53 scored captures are a **development set**, not a held-out one: synth's
+      board model was tuned on them (offsets from 38 R/C captures, harmonics from real C/R) and
+      features were changed while looking at them. 53/53 gives a 95 % Wilson interval of 93–100 %
+      (good 33/33 90–100 %, faulty 20/20 84–100 %; `eval_real.py` prints it), and 52 of the 53 were
+      taken with C5/C6 = 100 pF, all but one at 1 kHz. Plan (`docs/PLAN.md` §8): freeze the model
+      (git tag, `features.extractor_id()`, model hashes, `requirements-lock.txt`), write the
+      held-out plan with labels before measuring (~120 parts, ≥ 20 per type, ≥ 40 faulty), capture
+      it through the tester's own flow (`auto`) into `hardware/captures/heldout/`, and report the
+      confusion matrix with intervals (`hardware/heldout.py score`). Nothing is tuned on that set.
+      *2026-12-10:* the tool is `hardware/heldout.py` (`freeze` / `check` / `status` / `collect` /
+      `score`, tests in `tests/test_heldout.py`). `freeze` copies the models out of `vi_ml/models/`,
+      which every `pytest` run retrains, and hashes the code that makes the answer. `collect` runs
+      the board's `auto` code and shows only the measured value, never the verdict. `score` uses the
+      frozen models and writes `report.md` with the tables of `docs/PLAN.md` §8.
 - [ ] Fine-tune / retrain on a mix of synthetic + real; keep the synthetic pipeline as
       a bootstrap.
 
@@ -345,7 +438,9 @@ Ordered roughly by priority. Check items off as they land.
       `docs/research/2026-12-02_adc_error.md` §4:
       1. With the stock firmware, feed GPIO34 and GPIO35 from the same divider output (P1, then
          P2) and compare the 333 Hz reading. Recovery points at switching between unequal
-         inputs; no change points at static transfer or an upstream error.
+         inputs; no change points at static transfer or an upstream error. *Ready 2026-12-09:*
+         board page `samepin P1` / `samepin P2`, analysis `hardware/same_pin.py`, steps in
+         `docs/NEXT_BOARD_SESSION.md` §2.
       2. Then wire the MCP3208:
          - VDD and VREF at 3.3 V, so SPI goes straight to the ESP32: CLK GPIO18, DIN GPIO23,
            DOUT GPIO19, CS GPIO27;
@@ -353,6 +448,14 @@ Ordered roughly by priority. Check items off as they land.
 
          Its ~36 ksps at 3.3 V allows 50 points per cycle up to ~360 Hz, or 18 at 1 kHz. A/B are
          one conversion slot apart and need aperture-aware fitting.
+         *2026-12-10, what the trained model needs from it* (`docs/research/2026-12-10_board_tolerance.md`,
+         synthetic, team job `robustness`, reproduced):
+         - The slot must be corrected. Uncorrected, health falls to 0.791.
+         - 18 points per cycle at 1 kHz lose good Zeners (0.79), even with a perfect ADC.
+         - Either fix keeps today's models: R/D/LED/Z at 333⅓ Hz with 50 points (0.998, but the
+           ranging changes, so retrain and freeze again), or equivalent-time sampling at 1 kHz
+           (0.995; firmware and reader only).
+         - Decide before the held-out freeze.
 - [ ] Consider a reference-comparison (RMS-distance) path to catch parametric value drift
       that the shape-only classifier can't.
 - [ ] (Later) Electrolytic / polarized capacitors: a ±5 V AC drive reverse-biases them, so

@@ -1,0 +1,28 @@
+# Exact versions of the environment the real-capture verdicts are checked with: the repo's .venv
+# (Python 3.14), which the board and tests panes run. CI installs this file, so CI checks what the
+# board runs. requirements.txt keeps the loose minimums.
+#   python3.14 -m venv .venv && .venv/bin/pip install -r requirements-lock.txt
+# After upgrading a package: retrain (python3 vi_ml/train.py), run eval_real and pytest, then
+#   .venv/bin/pip freeze > requirements-lock.txt   (and put this header back)
+cloudpickle==3.1.2
+contourpy==1.4.0
+cycler==0.12.1
+fonttools==4.66.1
+iniconfig==2.3.1
+joblib==1.6.0
+kiwisolver==1.5.1
+matplotlib==3.11.2
+narwhals==2.27.1
+numpy==2.5.4
+packaging==26.3
+pillow==12.3.0
+pluggy==1.6.0
+Pygments==2.21.0
+pyparsing==3.3.3
+pyserial==3.5
+pytest==9.1.1
+python-dateutil==2.9.0.post0
+scikit-learn==1.9.1
+scipy==1.18.1
+six==1.17.0
+threadpoolctl==3.7.0

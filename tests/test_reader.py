@@ -262,7 +262,8 @@ def test_reference_divider_drift_is_subtracted():
     lsb_i = 3.3 / reader.ADC_MAX / reader.FrontEnd.case1().gain / rr
     assert np.max(np.abs(raw["i"] - i_exact)) < 2 * lsb_i
     # without the reference reading the same capture carries the drift as a current offset
-    stale = reader.frontend_to_raw(_cap(later), Rr=rr, cal_a=cal_a, cal_b=cal_b)
+    with pytest.warns(UserWarning, match="only one of"):
+        stale = reader.frontend_to_raw(_cap(later), Rr=rr, cal_a=cal_a, cal_b=cal_b)
     assert abs(np.mean(stale["i"]) - np.mean(i_exact)) > 10 * lsb_i
 
 
@@ -364,3 +365,70 @@ def test_trapezoid_correction_restores_a_resistor():
     cap.meta["vi_align"] = None
     off = abs(autorange.lockin_z(reader.frontend_to_raw(cap, Rr=1022.0)))
     assert on / off - 1 == pytest.approx(-(1 + 1022 / 988) * (np.cos(2 * np.pi * 0.01) - 1), abs=0.0005)
+
+
+# ---- 2026-12-09 review: bursts at two settings, the reference reading, live capture -------------
+def _at(lines, hz):
+    """The same rows announced at another drive frequency."""
+    return [f"# drive_freq_hz={hz:.4f} vi_align=trapezoid"] + [l for l in lines if not l.startswith("#")]
+
+
+def test_bursts_at_two_frequencies_are_refused():
+    rows = case1_lines()
+    assert len(reader.parse_capture(_at(rows, 1000) + _at(rows, 1000)).index) == 2 * 600   # repeats: kept
+    with pytest.raises(ValueError, match="1000 Hz and 333.333 Hz"):
+        reader.parse_capture(_at(rows, 1000) + _at(rows, 333.333))
+
+
+def _rows(hz, n, t0=0):
+    """n case1 rows at hz: 50 points a cycle, t_us as the firmware stamps them (2·M·10 µs a point)."""
+    step = 2 * round(1000 / hz) * 10
+    return [f"{k},{t0 + k * step},{2 * np.pi * (k % 50) / 50:.4f},2200,2100" for k in range(n)]
+
+
+def test_rows_before_any_header_must_match_the_burst_after_them():
+    # 2026-12-10 review: a stream opened mid-burst at 100 Hz, then a 1 kHz burst: all labelled 1 kHz
+    head = ["# drive_freq_hz=1000.0000 decim=1 vi_align=trapezoid", "index,t_us,phase_rad,adc_v_counts,adc_i_counts"]
+    trailer = ["# burst=4 lines=150 cycles=3 decim=10 ovf=0 resyncs=0 timeouts=0 ref_counts=1915.00"]
+    with pytest.raises(ValueError, match="rows at about 100 Hz before a burst announced at 1000 Hz"):
+        reader.parse_capture(_rows(100, 150) + trailer + head + _rows(1000, 150))
+    cap = reader.parse_capture(_rows(1000, 150) + trailer + head + _rows(1000, 150, t0=10 ** 6))
+    assert len(cap.index) == 300                                       # the same setting: kept
+
+
+def test_a_reference_reading_far_off_is_refused():
+    # a GPIO32 divider off its pin: the correction would shift both nodes by volts
+    zero = _cap(case1_lines(r_dut=np.inf) + ["# burst=0 ref_counts=1873.00"])
+    cal_a, cal_b = reader.zero_cal(zero)
+    with pytest.raises(ValueError, match="GPIO32 reference moved"):
+        reader.frontend_to_raw(_cap(case1_lines() + ["# burst=1 ref_counts=12.00"]), Rr=1000.0, cal_a=cal_a, cal_b=cal_b)
+    with pytest.warns(UserWarning, match="only one of"):
+        reader.frontend_to_raw(_cap(case1_lines()), Rr=1000.0, cal_a=cal_a, cal_b=cal_b)
+
+
+def test_live_capture_keeps_the_reference_reading(monkeypatch):
+    # stopping at --cycles left the burst's trailing reference unread: no drift correction
+    text = "\n".join(["# drive_freq_hz=1000.0000 frontend_case=1 ref_gpio=32 vref=3.30"] + case1_lines()[2:]
+                     + ["# burst=1 lines=600 cycles=3 ref_counts=1880.00 ovf=0 resyncs=0 timeouts=0", ""]).encode()
+
+    class Port:
+        def __init__(self, *a, **k):
+            self.data = text
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+        @property
+        def in_waiting(self):
+            return len(self.data)
+        def read(self, n):
+            out, self.data = self.data[:n], self.data[n:]
+            return out
+
+    import serial
+    monkeypatch.setattr(serial, "Serial", Port)
+    monkeypatch.setattr(reader, "reset_board", lambda ser: None)
+    got = {}
+    monkeypatch.setattr(reader, "frontend_to_raw", lambda cap, **kw: got.setdefault("cap", cap))
+    reader.read_capture("fake", n_cycles=1, timeout_s=2.0, frontend=True, Rr=1000.0)
+    assert got["cap"].ref_counts == pytest.approx(1880.0)

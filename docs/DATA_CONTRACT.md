@@ -24,9 +24,10 @@ raw = {
   (~14° at 1 kHz, ~2.6° at 50 Hz, 2026-11-27), and node A is the drive itself.
 - `A` and `Rr` are needed for normalization and must travel with the capture.
 - `A` is the **measured** peak at the drive node, in the same real-volt units as `v` — not the
-  DAC's nominal setting (the firmware's `A_nominal_v`). Since 2026-11-27 the synthetic data
-  spans `A = 4–6 V` (it was a fixed 5 V); a diode/LED knee sits at a fixed absolute voltage,
-  so keep real captures inside that band. Loopback has no drive-node channel yet, so it
+  DAC's nominal setting (the firmware's `A_nominal_v`). The synthetic data spans
+  `A = 4.3–5.0 V` (`synth.HW['A_range']`, since 2026-12-02; 4–6 V from 2026-11-27, a fixed 5 V
+  before); a diode/LED knee sits at a fixed absolute voltage, so keep real captures inside that
+  band (the Case 1 firmware drives ~4.66 V; `tests/test_real_captures.py` checks every capture). Loopback has no drive-node channel yet, so it
   still falls back to the nominal value.
 - synth-only extra keys (labels/metadata, ignored by calibrate/verify): `component`,
   `health`, `fault`, `F` (drive frequency the simulated auto-range picked, Hz), `value`
@@ -53,7 +54,8 @@ symmetry, rms_radius, n_segments, peakV, peakI, spread_ratio,
 off_slope, on_res          # added 2026-11-27 (soft faults)
 ```
 
-off_slope = dI/dV on the blocking side at low current (junction leakage; ~0 when healthy);
+off_slope = dI/dV of a trimmed line fitted between the two knees, the blocking region found on
+the voltage axis (junction leakage = Rr/Rp; ~0 when healthy; redefined 2026-12-02);
 on_res = dV/dI on the conducting side past the knee (series resistance of a degraded
 diode/LED). Both use the side that conducts more, so a reversed part still works.
 
@@ -89,8 +91,8 @@ judge(raw, ml) -> {
 }
 ```
 
-`ml` is the model's opinion; `verdict` is the tester's answer. In order: SNR < 8 → FAULTY
-(open); strong harmonics (a diode, LED or Zener) → the model's verdict; |Z| < max(5 Ω, 1 % of Rr)
+`ml` is the model's opinion; `verdict` is the tester's answer. In order: SNR < 8 or |Z| > 10 MΩ
+→ FAULTY (open); strong harmonics (a diode, LED or Zener) → the model's verdict; |Z| < max(5 Ω, 1 % of Rr)
 → FAULTY (short); |Z|/Rr outside 0.25–4 → OUT_OF_RANGE; otherwise the model's verdict.
 Wherever the model's verdict would be the answer, a p_faulty inside `verify.REVIEW_BAND`
 (0.3–0.7) gives REVIEW instead, with `range` still 'ok' or 'nonlinear' and the model's lean in

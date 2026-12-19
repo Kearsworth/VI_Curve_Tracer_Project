@@ -279,7 +279,7 @@ Structural differences worth being deliberate about, not accidental:
 - "Identification of Electronic Components based on VI Curves using Machine Learning"
   (ResearchGate, 2024) — found by title only; WebFetch blocked (403); no free full text
   located. **Do not cite its methods or numbers as confirmed** until the actual paper is
-  obtained.
+  obtained. **Read on 2026-12-09: see §8.**
 - D'Angelo & Laracca ECT Lissajous papers (IEEE Xplore / ScienceDirect / ResearchGate) —
   full text blocked on every host tried (403 / image-only PDF). The "4 geometric features
   + ROC-AUC/MCC/F-Measure" description is consistent across multiple independent search
@@ -290,7 +290,8 @@ Structural differences worth being deliberate about, not accidental:
 
 1. Get real access to "Identification of Electronic Components based on VI Curves using
    Machine Learning" (ResearchGate, 2024) — via institutional/library access or ask
-   Dr. Wathis — it's the single most directly on-topic paper found and remains unread.
+   Dr. Wathis — it's the single most directly on-topic paper found and remains unread. **Done 2026-12-09 (§8): it measures repeatability
+   on 3 classes with random CV, so it is related work, not a benchmark.**
 2. When implementing the existing ROADMAP Phase C item (MCC + confusion matrix in
    `verify.py`/`demo.py`), note it's now motivated by *two* independent literatures using
    this same Lissajous/geometric-feature technique, not one.
@@ -302,3 +303,167 @@ Structural differences worth being deliberate about, not accidental:
    geometric feature ideas beyond the current 12 — a mature field built on the same root
    idea, potentially useful specifically for the soft-fault weak spots already tracked in
    Phase C.
+
+## 8. Evaluation design vs. similar work (2026-12-09)
+
+> Run via the `compare-similar-work` skill, 2026-12-09, with Firecrawl (web and research
+> index) and alphaXiv. Scope: how this project plans to show it works on real hardware
+> (`docs/PLAN.md` §3 and §8):
+> - the 53 real captures are a development set;
+> - the model is frozen;
+> - a held-out real set follows: ~120 parts, labels fixed before measuring, ≥ 20 per type,
+>   faults emulated from good parts plus resistors;
+> - parts are scored through the tester's own `auto` flow, with REVIEW and OUT_OF_RANGE
+>   counted separately;
+> - the result is a confusion matrix with 95 % Wilson intervals.
+>
+> This is not the classifier choice (§1–3) or the loop features (§7).
+
+### The 2024 V-I curves paper, now read (closes §7's open item)
+
+**Source.** Khan, Khan, Jadoon, Ahmed, "Identification of Electronic Components based on VI
+Curves using Machine Learning", Proc. 1st ICCSI, July 2024. Read in full from the authors'
+upload on ResearchGate.
+
+**What they did:**
+- **Measurement:** an NI ELVIS two-wire V-I analyzer, DC sweep 0–6 V in 0.6 V steps, ±40 mA.
+- **Data:** three classes (resistor, silicon diode, germanium diode), 100 samples each, 300 rows
+  in total. The paper does not say how many physical parts the 100 samples came from.
+- **Features:** five summary statistics of the curve (mean, max, standard deviation,
+  skewness, RMS).
+- **Models:** a decision tree and logistic regression.
+- **Evaluation:** random 5-fold cross-validation only. The decision tree reaches 100 %,
+  logistic regression 99.14 %.
+- **Not covered:** good/faulty, reactive parts (a DC sweep shows no C/L loop), a test set split
+  by part, intervals.
+
+**For this project:** it is the closest prior work by topic: a V-I curve, then features, then
+a tree classifier. Its task is much easier than ours: 3 types and identification only. Ours has
+6 types, health plus type, any value, and an AC drive so C/L trace loops. Its 100 % comes from
+random CV over samples that may be repeats of a few parts. That measures repeatability, not
+new parts, so it is not a benchmark to compare against. Cite it as related work only.
+
+### Matches / well-supported
+
+- **The physical unit is the test unit.** Silva 2026 (arXiv 2611.39203, read in full) builds a
+  "leakage-safe" motor-current benchmark.
+  - Every recording goes to exactly one split, checked automatically.
+  - Statistics use recordings as the unit: bootstrap and McNemar over recordings, not windows.
+  - It cites that random splits sharing recordings or operating conditions inflate results.
+    On that dataset one method reported 99.8 % with vibration but 76 % with current, and a
+    leakage-free pipeline fell to 67 % under leave-one-load-out.
+
+  This project's equivalent is the part: each held-out part counts once.
+- **Fix the protocol before the results exist.** Silva publishes the full protocol "so that
+  the methodology is fixed before the remaining results are known". That is the same idea as
+  our model freeze plus labels written before measuring.
+- **Abstention is reported, not hidden.** Silva's interface has an explicit "insufficient
+  evidence" option and reports selective-prediction metrics. Our REVIEW answer is the same
+  idea, and counting it separately matches that practice.
+- **The sim-to-real gap is real and only real data measures it:**
+  - **Converter paper:** T-type three-level converter fault detection with a lightweight
+    simulation-transfer network (PMC12987192, passages read). A model pre-trained on idealised
+    simulation scored **73 %** on the real converter directly. Fine-tuning on 5 % of the real
+    samples brought it to 99–100 %.
+  - **Moriz et al. 2026** (arXiv 2611.21365, read in full): models trained on synthetic data
+    lose more on real data than their ensemble uncertainty predicts, a "systematic shared
+    error".
+  - **Blakely 2026** (arXiv 2610.38786, abstract and introduction only): simulator detection
+    rates do not carry over to a real plant in absolute terms, although method rankings
+    correlate.
+
+  Our synth randomises measured board imperfections, which may be why 53/53 holds. Only a
+  held-out real test shows how big our gap is.
+
+### Where the similar work is better
+
+1. **Named shift scenarios.** Silva scores in-domain, interpolation and extrapolation
+   separately.
+   - **Our version of the same split:**
+     - component values that are in the development set vs. new values;
+     - parts that `auto` ranges at 1 kHz vs. below it;
+     - a fresh board state (another day, after a power cycle).
+   - **Why it matters:**
+     - 63 of the 64 non-zero development captures are at 1 kHz. The other is a resistor at
+       50 Hz from the retired polling sketch.
+     - So no real part has been measured at a frequency `auto` picks below 1 kHz.
+     - Only some C and L values range there (`synth.tester_range`, edges found by bisection;
+       corrected twice on 2026-12-10: this line first said only C from about 1.5 µF, then gave
+       edges from a 12 % grid). 333 Hz fills the gaps between Rr steps: C 3.18–7.96 nF,
+       31.8–79.6 nF, 318–362 nF and 1.45–4.34 µF; L 70.0–79.6 mH, 318–796 mH and 3.18–7.96 H.
+       C 4.34–15.9 µF ranges at 91 Hz, and bigger C lower still. R, diodes, LEDs and Zeners
+       always range at 1 kHz.
+   - **Gap in our plan:** `docs/PLAN.md` §8 asks for ≥ 20 parts per type but did not name these
+     strata.
+2. **Calibration and coverage.** Silva reports expected calibration error and risk-coverage
+   (AURC). We report how many parts fall in REVIEW, but not how accuracy changes with the
+   band's width. With ~120 parts a reliability curve is crude, but a coverage-accuracy table
+   (bands 0.3–0.7, 0.2–0.8, none) is cheap.
+3. **Paired tests for model variants.** Silva compares models with McNemar on the same
+   recordings. If a later model (after the MCP3208, a synth fix) is compared on the held-out
+   set, the comparison should be McNemar on the same parts, not two separate percentages.
+4. **A real-data fallback, planned in advance.** The converter paper shows that a few real
+   samples can close a large gap. If our held-out test shows a systematic miss (for example
+   chokes at Q 2–8, which synth does not cover), the fix is:
+   - a documented synth change, or a small real-data mix (ROADMAP Phase B);
+   - scored on a **new** held-out batch, never by re-scoring the same parts as if still
+     unseen.
+
+### Where this project's approach is better
+
+- **Than the BJT amplifier study** ("Theoretical investigation and practical validation of AI
+  based fault detection in BJT amplifier circuits", PMC12675604, passages read):
+  - It scores its Random Forest with a single random 80/20 split over rows (`train_test_split`,
+    640,000 rows), reporting 98.7 % "through simulation, hardware, and hybrid data sets".
+    A split over rows lets measurements of the same physical setup land in both train and test.
+  - It reports 98.7 % next to a confusion matrix described as a perfect diagonal.
+  - Its hardware data vary the collector and emitter resistors by swapping in 20 carbon
+    resistors of one nominal value each (4.7 kΩ and 3.3 kΩ, ±5 %). That is close to our
+    resistor-built faults.
+
+  Our plan keeps real data out of training, splits by part, fixes labels first and reports
+  intervals.
+- **Than the 2024 V-I paper:** random CV on 300 samples, no interval. We separate the
+  development set from the held-out test and print Wilson intervals (`eval_real.py`).
+- **Small n stated as small:** none of the papers read gives an interval on a real-hardware
+  number. Ours puts the limit in the headline: 53/53, 93–100 %.
+
+### Genuinely different, not better or worse
+
+- The motor and converter work diagnoses one machine under many operating conditions, with
+  thousands of windows. We diagnose many different parts with one tester, and a part is
+  expensive to make: ~120 is what fits in the time left. With n that small, the honest answer
+  is an interval, not more decimals.
+- Their "operating condition" (load, speed) maps to our part value and the drive frequency
+  `auto` picks. The analogy is loose.
+
+### Unverifiable claims
+
+- **Sabapathi, Avaninathan, Kumar 2023,** "Use of V-I curve in identifying faulty components in
+  an Electronic Circuit Board" (IConSCEPT 2023, DOI 10.1109/IConSCEPT57958.2023.10170353): no
+  full text or abstract reachable. Its method is unknown; the 2024 paper describes it only as
+  locating faulty parts from V-I curves.
+- **"Fuzzy classifier for fault diagnosis in analog electronic circuits":** says it was
+  "validated using simulated data and the real time data for a benchmark analog circuit". Only
+  the abstract is available; how the real data were split is unknown.
+- **Blakely 2026:** only the abstract and introduction were read, 90 of 1,557 lines. Nothing
+  beyond the abstract's claims is used here.
+
+### Concrete next steps (cheapest first)
+
+1. **Strata in the held-out plan** (`docs/PLAN.md` §8, done 2026-12-09): report by type ×
+   {value in the development set / new value} and {ranged at 1 kHz / below}.
+   - The "below" group: a 47 nF C ranges at 333 Hz (Rr 10k) and the 10 µF film C at 91 Hz,
+     both on the parts list; a 2.2 µF film C adds 333 Hz at Rr 220.
+   - The listed 1 µF and the 47/100/220 mH inductors range at 1 kHz.
+   - None is on hand yet (`docs/PLAN.md` §7).
+2. **Part as the unit:**
+   - score each part's first held-out capture in the main table;
+   - put the repeat-on-another-day captures in a separate repeatability table;
+   - never add repeats to n.
+3. **Two extra tables in the held-out report:**
+   - coverage vs. accuracy for REVIEW bands 0.3–0.7, 0.2–0.8 and none;
+   - per-class confusion.
+4. **McNemar on paired parts** whenever two model versions are compared on held-out parts.
+5. **After a fix prompted by the held-out result:** report the frozen model's numbers as the
+   result, and score the fix on a new batch of parts.
