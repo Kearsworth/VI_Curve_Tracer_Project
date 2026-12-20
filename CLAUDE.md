@@ -124,8 +124,9 @@ hardware/         PC side of the board: reader.py (serial frames → raw dict, z
 firmware/esp32/   case1/ = the board in use: case1_frontend_mf (current), case1_frontend_1k and
                   case1_frontend (fallbacks); dual_core/ and loopback/ (bring-up), standalone/
                   (±5 V plan, not built), dual_board/ (retired). Index: firmware/esp32/README.md
-tools/            the owner's local tmux workspace (board pane, upload.sh, zero_capture.txt,
-                  board.log): git-excluded, not in the public repo
+tools/            the owner's local tmux workspace (upload.sh, zero_capture.txt, board.log, ...):
+                  git-ignored, except board_page.py, show_last.py and live_dashboard.py (the board
+                  pane and its screens, tracked for Windows users: docs/RUN_ON_WINDOWS.md section 9)
 CONTEXT.md        glossary for hardware terms (node A/B, Rr, zero-cal, burst, ...) — read
                   before using these terms loosely
 docs/             DESIGN.md (the "why"), DATA_CONTRACT.md (formats), ROADMAP.md (tasks,

@@ -2,7 +2,7 @@
 
 หน้านี้เขียนไว้สำหรับคนที่ fork repo ไปใช้บอร์ดบน Windows
 
-เครื่องของเจ้าของ repo ใช้ "ช่อง board" ใน tmux (`tools/board_page.py`) ซึ่งไม่ได้อยู่ใน repo งานที่ต้องใช้ทำได้ครบด้วยสคริปต์ใน `hardware/` ตามขั้นตอนในหน้านี้
+เครื่องของเจ้าของ repo ใช้ "ช่อง board" ใน tmux (`tools/board_page.py`) งานที่ต้องใช้ทำได้ครบด้วยสคริปต์ใน `hardware/` ตามขั้นตอนในหน้านี้ หรือจะเปิดช่อง board บน Windows ก็ได้ (ข้อ 9, มีใน repo ตั้งแต่ 2026-12-20)
 
 **ตรวจอะไรไปแล้วบ้าง (2026-12-10):**
 - ทำสำเนา repo ที่แปลง line ending เป็นแบบ Windows (CRLF แบบที่ Git for Windows checkout ให้) แล้ว:
@@ -44,7 +44,6 @@ py -3.14 -m venv .venv
 
 ```powershell
 .venv\Scripts\python vi_ml\train.py
-mkdir tools
 copy hardware\captures\2026-12-01_mf1k_zero_ref_noDUT_1nF.txt tools\zero_capture.txt
 ```
 
@@ -154,7 +153,7 @@ copy hardware\captures\2026-12-01_mf1k_zero_ref_noDUT_1nF.txt tools\zero_capture
 
 ## 8. ต่างจากเครื่องเจ้าของ repo ตรงไหน
 
-ช่อง board บน Mac (`tools/board_page.py` ซึ่งไม่ได้อยู่ใน repo) ก็เรียกสคริปต์ชุดเดียวกันนี้
+ช่อง board บน Mac (`tools/board_page.py`) ก็เรียกสคริปต์ชุดเดียวกันนี้ บน Windows จะเปิดช่อง board เองก็ได้ (ข้อ 9) หรือใช้สคริปต์ตรงๆ ตามตารางนี้
 
 | ช่อง board | บน Windows |
 |---|---|
@@ -162,3 +161,31 @@ copy hardware\captures\2026-12-01_mf1k_zero_ref_noDUT_1nF.txt tools\zero_capture
 | `rr <ตำแหน่ง>` | ตัวเลือก `--rr` ของ `autorange.py` |
 | `zero` | ใช้ไฟล์ zero-cal ที่มีอยู่แล้วตามข้อ 3 |
 | กด Enter (capture ที่ Rr ตอนนั้นแล้ว verify), `sweep`, `drift`, `samepin`, `heldout` | งานทดสอบของเจ้าของ repo ไม่ต้องใช้ |
+
+## 9. ช่อง board บน Windows (ทางเลือก)
+
+`tools\board_page.py` (ช่อง board), `tools\show_last.py` (หน้าจอผลล่าสุด) และ `tools\live_dashboard.py` (หน้าจอนำเสนอ) อยู่ใน repo แล้ว ใช้แทนการรัน `autorange.py` ทีละครั้ง และเปิดผลเป็นกราฟได้ เตรียมเครื่องตามข้อ 1–3 ก่อน แล้วรัน:
+
+```powershell
+.venv\Scripts\python tools\board_page.py
+```
+
+ขึ้น `board>` แล้วพิมพ์คำสั่ง:
+
+| คำสั่ง | ทำอะไร |
+|---|---|
+| `auto` | วัดแบบเดียวกับ `hardware\autorange.py` ในข้อ 5 (ขอให้ย้ายสาย Rr เมื่อจำเป็น) |
+| `show` | เปิดหน้าต่างผลของการวัดล่าสุด: V-I loop, รูปคลื่นดิบ, ค่าที่วัดได้ และคำตอบ (กด q ปิด) |
+| `dash` | หน้าจอสำหรับนำเสนอ วาดใหม่ทุกครั้งที่ `auto` หรือ Enter จบ (กด q ปิด) |
+| `rr 1k` | บอกตำแหน่งสาย Rr เมื่อย้ายเองโดยโปรแกรมไม่ได้ขอ: `rr 220`, `rr 1k`, `rr 10k`, `rr 100k` |
+| Enter (บรรทัดว่าง) | capture ที่ Rr ตอนนั้นแล้ว verify โดยไม่เลือกความถี่ให้ ปกติใช้ `auto` |
+| `port COM5` | ถ้าโปรแกรมหาบอร์ดเองไม่เจอ (`port auto` = กลับไปหาเอง) |
+| `help` | คำสั่งทั้งหมด |
+| Ctrl+Z แล้ว Enter | ออก |
+
+ผลทุกครั้งเขียนลง `tools\board.log` และ `tools\last_capture.txt` เหมือนข้อ 5
+
+**ต่างจากบน Mac:**
+- `up` ใช้ไม่ได้ (เรียกสคริปต์ของเครื่องเจ้าของ repo) ให้อัปโหลดด้วย Arduino IDE ตามข้อ 7
+- ไม่มี tmux จึงไม่มีช่อง serial ที่หยุดเองตอนวัด ถ้าเปิด `.venv\Scripts\python tools\board_page.py --serial` ไว้อีกหน้าต่างเพื่อให้ `dash` ขยับตลอดเวลา ต้องกด Ctrl+C ในหน้าต่างนั้นก่อนพิมพ์ `auto` หรือ Enter (Windows ให้เปิดพอร์ตได้ทีละโปรแกรม ไม่งั้นจะขึ้น `cannot open COM…`) วัดเสร็จแล้วกด Enter ในหน้าต่างนั้นเพื่อต่อใหม่ ถ้าไม่เปิดหน้าต่าง serial เลย `dash` ก็ยังอัปเดตหลังทุก `auto`
+- **ยังไม่ได้ลองบนเครื่อง Windows จริง** (ตรวจบน Mac แล้ว) ถ้าเจอ error ให้ส่งข้อความทั้งหมดกับ `tools\board.log` ให้เจ้าของ repo
