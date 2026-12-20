@@ -1,0 +1,48 @@
+data: train 2700 (seed 0, 300 per class, train.py split) | unseen synth 7200 (seed 1) | real 64 captures  [15 s]
+
+RF (train.py)          1 s  best {}
+RF tuned              16 s  best {'max_features': 0.5, 'min_samples_leaf': 1}
+SVM (RBF)              3 s  best {'clf__C': 100, 'clf__gamma': 0.1, 'scale': 'signed log + standard'}
+MLP                   34 s  best {'clf__alpha': 0.01, 'clf__hidden_layer_sizes': (256, 128), 'scale': 'signed log + standard'}
+Gradient boosting      7 s  best {'l2_regularization': 0.0, 'learning_rate': 0.05, 'max_leaf_nodes': 15}
+
+unseen synthetic set (7,200) — recall of FAULTY per fault, and good parts called GOOD
+                             acc           mcc          good        Z leak L shorted_tur         C esr        C leak         L dcr    D reversed    D degraded    Z reversed  LED degraded
+RF (train.py)              0.993         0.985         0.995         0.985         0.995         0.977         0.940         1.000         0.995         1.000         0.949         0.985
+RF tuned                   0.995         0.988         0.992         0.985         0.995         0.981         0.977         1.000         0.995         1.000         0.990         0.980
+SVM (RBF)                  0.990         0.978         0.993         0.950         0.984         0.967         0.954         0.995         0.974         1.000         0.995         0.936
+MLP                        0.987         0.971         0.987         0.935         0.979         0.977         0.977         0.995         1.000         0.995         1.000         0.858
+Gradient boosting          0.996         0.990         0.994         0.990         0.989         1.000         0.995         1.000         0.990         1.000         0.995         0.966
+
+                     train acc    CV acc  unseen acc  real right
+RF (train.py)            0.999       nan       0.993       53/53
+RF tuned                 1.000     0.995       0.995       53/53
+SVM (RBF)                0.997     0.992       0.990       53/53
+MLP                      0.993     0.988       0.987       52/53
+Gradient boosting        1.000     0.995       0.996       53/53
+
+real boundary captures (kept, not scored) — p_faulty per model
+capture                                  RF (train.py     RF tuned    SVM (RBF)          MLP Gradient boo
+mf1k_R1k_at_Rr10k                                0.85         0.88         0.43         1.00         1.00
+mf1k_C100n_ser_47                                0.15         0.09         0.31         0.61         0.00
+mf1k_C100n_ser_100                               0.79         0.82         0.98         0.99         1.00
+mf1k_C100n_par_47k                               0.76         0.79         0.96         0.98         1.00
+mf1k_D1N4148_ser_100                             0.33         0.51         0.36         0.26         0.00
+mf1k_D1N4148_ser_2.2k                            0.80         0.81         1.00         0.98         0.25
+mf1k_LED_ser_100                                 0.51         0.64         0.25         0.07         0.31
+mf1k_R10                                         0.96         0.99         0.91         1.00         1.00
+mf1k_R47                                         0.49         0.27         0.01         0.20         0.00
+mf1k_R470k                                       0.39         0.15         0.00         0.00         0.00
+mf1k_R1M                                         0.83         0.75         0.67         0.56         0.32
+  MLP: wrong on mf1k_C100n_auto
+
+more training data (fresh seed-3 sets, all used for training) — RF (train.py) vs Gradient boosting
+                     n train     acc    good           Z leak  L shorted_turns            C esr           C leak  real right
+RF (train.py)           2700   0.993   0.995            0.985            0.995            0.977            0.940       53/53
+Gradient boosting       2700   0.996   0.994            0.990            0.989            1.000            0.995       53/53
+RF (train.py)           7200   0.997   0.997            0.975            0.995            0.995            0.995       53/53
+Gradient boosting       7200   0.997   0.998            0.990            1.000            0.995            0.995       53/53
+RF (train.py)          14400   0.998   0.997            0.995            1.000            1.000            0.995       53/53
+Gradient boosting      14400   0.997   0.997            0.995            0.995            1.000            0.995       53/53
+
+total 118 s

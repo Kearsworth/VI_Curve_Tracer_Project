@@ -1,0 +1,5 @@
+HEAD 9d2cba8
+uncommitted diff sha1 394defc3868f
+Fri 18 Dec 2026 14:10:30 +07
+sklearn 1.9.1 numpy 2.5.4 scipy 1.18.1
+commit 2ad3e47 (branch feat/heldout-bench-tools, PR #19) = the code these ran on (same tree, minus .vscode)

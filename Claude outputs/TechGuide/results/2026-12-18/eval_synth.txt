@@ -1,0 +1,37 @@
+7200 synthetic samples, seed 1 (train.py trains on seed 0)
+  health accuracy        0.997   MCC 0.993
+  good parts -> GOOD     0.997
+  type accuracy (good)   1.000
+  anomaly ROC-AUC        0.853
+  confusion [truth good, faulty] x [said GOOD, FAULTY]: [[2392, 8], [14, 4786]]
+  review band 0.3-0.7    0.007 of parts (good parts 0.005), holding 13/22 errors; accuracy on the rest 0.999
+
+  recall per component / fault   (review = share sent to REVIEW)
+    R    good -> GOOD   1.000  review 0.000  (n=400)
+    R    open           1.000  review 0.000  (n=385)
+    R    short          1.000  review 0.000  (n=415)
+    C    good -> GOOD   0.998  review 0.007  (n=400)
+    C    open           1.000  review 0.000  (n=172)
+    C    short          1.000  review 0.000  (n=195)
+    C    esr            0.991  review 0.019  (n=215)
+    C    leak           0.982  review 0.050  (n=218)
+    L    good -> GOOD   1.000  review 0.003  (n=400)
+    L    open           1.000  review 0.000  (n=190)
+    L    short          1.000  review 0.000  (n=201)
+    L    dcr            1.000  review 0.000  (n=220)
+    L    shorted_turns  1.000  review 0.016  (n=189)
+    D    good -> GOOD   1.000  review 0.003  (n=400)
+    D    open           1.000  review 0.000  (n=219)
+    D    short          1.000  review 0.000  (n=195)
+    D    reversed       0.995  review 0.010  (n=196)
+    D    degraded       1.000  review 0.000  (n=190)
+    LED  good -> GOOD   0.990  review 0.005  (n=400)
+    LED  open           1.000  review 0.000  (n=178)
+    LED  short          1.000  review 0.000  (n=217)
+    LED  reversed       1.000  review 0.000  (n=201)
+    LED  degraded       0.980  review 0.034  (n=204)
+    Z    good -> GOOD   0.993  review 0.010  (n=400)
+    Z    open           1.000  review 0.000  (n=198)
+    Z    short          1.000  review 0.000  (n=207)
+    Z    reversed       0.995  review 0.036  (n=195)
+    Z    leak           0.990  review 0.030  (n=200)

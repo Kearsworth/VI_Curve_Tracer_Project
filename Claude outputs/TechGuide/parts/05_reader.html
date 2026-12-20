@@ -1,0 +1,194 @@
+<h1 id="ch-reader">ฝั่ง PC: จากข้อความ serial เป็น raw dict</h1>
+<p class="lead"><code>hardware/reader.py</code> เป็นสะพานระหว่างบอร์ดกับ ML มันอ่านข้อความที่บอร์ดพิมพ์ ตรวจว่าแถวไหนใช้ได้ แปลงตัวเลข ADC เป็นแรงดันที่ node
+แก้ offset แล้วส่งออกเป็น raw dict (ชุดข้อมูลห้าค่า v, i, phase, A, Rr) รูปแบบเดียวกับที่ synth สร้าง
+ฝั่ง ML จึงไม่รู้ว่าข้อมูลมาจากบอร์ดจริงหรือจากการจำลอง</p>
+
+<div class="box ask"><b class="t">บทนี้ตอบคำถามอะไร</b>
+<ol>
+  <li>ข้อความจาก serial ถูกตรวจอย่างไร และแถวแบบไหนถูกทิ้ง</li>
+  <li>count กลายเป็น V และ I ของชิ้นส่วนผ่านกี่ขั้น</li>
+  <li>zero-cal คืออะไร และทำไมต้องทำตอนไม่มีชิ้นส่วนเสียบ</li>
+  <li>ช่องอ้างอิง GPIO32 แก้ offset ที่เลื่อนได้แค่ไหน</li>
+  <li>A กับป้ายเฟสที่ส่งให้ ML มาจากไหน</li>
+</ol></div>
+
+<div class="eq" style="font-size: 10pt;">ข้อความ → <code>parse_capture</code> → <code>Capture</code> → <code>frontend_to_raw</code>
+(<code>ref_corrected</code> → count เป็นแรงดัน → <code>FrontEnd.dut</code> → วัด A → จัดเฟส) → <code>{v, i, phase, A, Rr}</code></div>
+
+<!-- ============================================================== 1 -->
+<h2 id="s-parse">อ่านและตรวจข้อความ: <code>parse_capture</code></h2>
+<p><b class="k">ปัญหา</b> ข้อความที่มาทาง serial ไม่สะอาดเสมอ: บรรทัดแรกหลังเปิดพอร์ตมักมาครึ่งเดียว
+และถ้า PC อ่านช้า buffer ของชิป USB-serial (CP2102) ล้นแล้วส่ง packet เก่ามาซ้ำ (พบจริง 2026-11-27)</p>
+<p><b class="k">หลักการ</b> <code>parse_capture</code> รับข้อความทีละบรรทัด แล้วแยกตามชนิด:</p>
+<ul>
+  <li><b>บรรทัดที่ขึ้นต้นด้วย <code>#</code></b>: แยก <code>key=value</code> เก็บใน <code>cap.meta</code> ถ้าเป็นบรรทัด <code># burst=</code>
+      ที่มี <code>ref_counts=</code> ก็เก็บค่าของ GPIO32 ไว้</li>
+  <li><b>บรรทัดหัวตาราง</b> (<code>index,…</code>): ข้าม</li>
+  <li><b>แถวข้อมูล</b>: ต้องมี 5 ช่องที่เป็นตัวเลข, count อยู่ใน 0–4095 และเฟสอยู่ใน 0–2π ไม่อย่างนั้นนับเป็น <code>n_bad_lines</code> แล้วทิ้ง</li>
+  <li><b>แถวซ้ำ</b>: ถ้า <code>index</code> ไม่เดินหน้าจากแถวก่อน (นับแบบวนที่ <code>index_wrap</code>) ทิ้งแล้วนับเป็น <code>n_dup_lines</code>
+      ส่วนแถวที่หายไป (index กระโดดไปข้างหน้า) ยังเก็บแถวที่เหลือไว้</li>
+  <li><b>นับรอบ</b>: เฟสที่ลดลงเกิน π คือการขึ้นรอบใหม่</li>
+</ul>
+<p>จากนั้น <code>_whole_cycle_slice</code> ตัดเหลือเฉพาะรอบที่ครบ เพราะการเฉลี่ยตามเฟสและ lock-in (<a class="ref" href="#ch-auto"></a>)
+ถือว่าข้อมูลครอบคลุมทุกเฟสเท่าๆ กัน</p>
+<p>ตอนอ่านจากบอร์ดสด (<code>read_capture</code>) โค้ดรีเซ็ตบอร์ดเองผ่านขา RTS (<code>reset_board</code>) เพราะบน macOS การเปิดพอร์ตไม่รีเซ็ตบอร์ด
+และอ่านทีละก้อนจาก buffer เพราะการอ่านทีละบรรทัดตามข้อมูล 921,600 baud ไม่ทัน</p>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+<code>parse_capture</code> เก็บ meta และค่า GPIO32 ทิ้งแถวเสียและแถวซ้ำ แล้วเหลือไว้เฉพาะรอบที่ครบ</div>
+
+<!-- ============================================================== 2 -->
+<h2 id="s-volts">count → แรงดันที่ขา → แรงดันของ node → V และ I</h2>
+<p><b class="k">ปัญหา</b> count ที่บอร์ดส่งมายังไม่ใช่แรงดันคร่อมชิ้นส่วน ต้องผ่านสามขั้น แต่ละขั้นแก้ความคลาดคนละแหล่ง</p>
+<p><b class="k">ภาพ</b> <a class="ref" href="#f-adcchain"></a> ในบทที่แล้วไล่จุดหนึ่งผ่านทุกขั้นด้วยตัวเลขจริง</p>
+<p><b class="k">หลักการ</b></p>
+<ol>
+  <li><b>count → แรงดันที่ขา</b> ด้วย <code>ChannelCal</code>: <i>V</i><sub>pin</sub> = (count − offset_counts) × 3.3/4095
+      ส่วน offset_counts มาจาก zero-cal (<a class="ref" href="#s-zero"></a>)</li>
+  <li><b>แรงดันที่ขา → แรงดันของ node</b> ด้วย <code>FrontEnd.node_from_pin</code>: <i>V</i><sub>node</sub> = (<i>V</i><sub>pin</sub> − <i>V</i><sub>off</sub>) / <i>g</i>
+      โดยแต่ละช่องมี <i>g</i> และ <i>V</i><sub>off</sub> ของตัวเองตามตัวต้านทานที่วัดจริง (<a class="ref" href="#s-return"></a>)</li>
+  <li><b>node → ชิ้นส่วน</b> ด้วย <code>FrontEnd.dut</code>: V = V<sub>A</sub> − V<sub>B</sub> และ I = V<sub>B</sub>/Rr</li>
+</ol>
+<pre><span class="src">hardware/reader.py — FrontEnd.dut()</span>    def dut(self, v_pin_a, v_pin_b, rr):
+        """Pin voltages at node A / node B -> (V across DUT, current through DUT)."""
+        va, vb = self.node_from_pin(v_pin_a, "a"), self.node_from_pin(v_pin_b, "b")
+        if self.buffered:
+            return va - vb, vb / rr
+        return va - vb, vb / rr + (vb - self.v_th) / self.r_th</pre>
+<table class="data code-ex">
+<tr><th>บรรทัด</th><th>ทำอะไร</th></tr>
+<tr><td>va, vb = self.node_from_pin(…)</td><td>แปลงแรงดันที่ขาเป็นแรงดันของ node แยกค่าต่อช่อง</td></tr>
+<tr><td>if self.buffered: return va − vb, vb / rr</td><td>Case 1 มี follower: กระแสทั้งหมดผ่าน Rr จึงใช้ V<sub>B</sub>/Rr ตรงๆ</td></tr>
+<tr><td>return …, vb / rr + (vb − self.v_th) / self.r_th</td><td>สำหรับวงจรที่ไม่มี follower: บวกกระแสที่ไหลเข้า divider (<a class="ref" href="#f-follower"></a>)</td></tr>
+</table>
+<p><b class="k">ตัวเลขจริง</b> ทำไมต้องแยก <i>g</i> ต่อช่อง: V คือผลต่างของสองค่าที่ใกล้กัน ความคลาดเล็กๆ ระหว่างสองช่องจึงขยายใหญ่ขึ้น
+ช่อง C กับช่อง D มี <i>g</i> ต่างกัน 0.48 % ถ้าใช้ค่าเฉลี่ยร่วมกัน ตัวต้านทาน 1 kΩ ที่ Rr ตำแหน่ง 1k จะอ่านคลาดราว 1 %</p>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+count → แรงดันที่ขา (ลบ offset จาก zero-cal) → แรงดันของ node (หารด้วย <i>g</i> ของแต่ละช่อง) → V = V<sub>A</sub> − V<sub>B</sub>, I = V<sub>B</sub>/Rr</div>
+
+<!-- ============================================================== 3 -->
+<h2 id="s-zero">zero-cal: หา offset ตอนไม่มี DUT</h2>
+<p><b class="k">ปัญหา</b> แม้ firmware แปลงผ่านตาราง eFuse แล้ว ADC ยังคลาดอยู่หลายสิบ count และ 1 count เท่ากับราว 9 mV ที่ node
+offset ของ node B กลายเป็นกระแสปลอม V<sub>B</sub>/Rr ส่วน offset ของ node A เลื่อน signature ทั้งรูปไปทางแกน V</p>
+<p><b class="k">หลักการ</b></p>
+<ul>
+  <li>zero-cal คือ capture หนึ่งชุดที่<b>ไม่มีชิ้นส่วนเสียบ</b> ตอนนั้นรู้แน่ว่าแรงดันจริงเป็นเท่าไร:
+      node B ต่อ GND ผ่าน Rr โดยไม่มีกระแส จึงเป็น 0 V และ node A เป็น sine ที่อยู่รอบ 0 V</li>
+  <li>ค่าเฉลี่ยตลอดรอบของแต่ละช่องจึงตรงกับ “node = 0 V” <code>reader.zero_cal</code> ตั้ง offset_counts ให้ค่าเฉลี่ยนั้นอ่านได้ <i>V</i><sub>off</sub> พอดี</li>
+  <li>แก้เฉพาะ offset ส่วนความชัน (V ต่อ count) คงค่าอุดมคติไว้</li>
+  <li>ถ้า node B แกว่งเกิน 2 % ของ node A แปลว่ายังมีชิ้นส่วนเสียบอยู่ zero-cal จะปฏิเสธ</li>
+</ul>
+<pre><span class="src">hardware/reader.py — zero_cal()</span>    basis = np.c_[np.sin(ph), np.cos(ph), np.ones_like(ph)]
+    amp = [np.hypot(*np.linalg.lstsq(basis, x, rcond=None)[0][:2]) for x in (a, b)]
+    if amp[1] > max_b_ratio * amp[0]:
+    ca, cb = ChannelCal.zeroed(a, fe.offset_of("a"), vref), ChannelCal.zeroed(b, fe.offset_of("b"), vref)
+    if cap.ref_counts is not None:                 # remember where the reference sat at zero time
+        ca, cb = replace(ca, ref_counts=cap.ref_counts), replace(cb, ref_counts=cap.ref_counts)</pre>
+<table class="data code-ex">
+<tr><th>บรรทัด</th><th>ทำอะไร</th></tr>
+<tr><td>basis = np.c_[sin, cos, 1]</td><td>เตรียม fit แต่ละช่องเป็น sine + ค่าคงที่</td></tr>
+<tr><td>amp = [np.hypot(…) …]</td><td>แอมพลิจูดของ sine ในแต่ละช่อง</td></tr>
+<tr><td>if amp[1] > max_b_ratio * amp[0]:</td><td>node B แกว่งตามคลื่นขับ = มีชิ้นส่วนเสียบอยู่ (โค้ดบรรทัดถัดไป raise error)</td></tr>
+<tr><td>ca, cb = ChannelCal.zeroed(…)</td><td>ตั้ง offset ให้ค่าเฉลี่ยของแต่ละช่องอ่านได้ <i>V</i><sub>off</sub> ของช่องนั้น</td></tr>
+<tr><td>if cap.ref_counts is not None: …</td><td>จำค่า GPIO32 ณ เวลาที่ทำ zero-cal ไว้เทียบทีหลัง</td></tr>
+</table>
+<p><b class="k">ตัวเลขจริง</b></p>
+<ul>
+  <li>zero-cal ของข้อมูลชุดหลัก (<code>hardware/captures/2026-11-27_mf1k_zero_ref_noDUT.txt</code>) ได้ offset 28.4 count ที่ช่อง A และ 29.2 count ที่ช่อง B
+      GPIO32 อ่านได้ 1915.15 count</li>
+  <li>28 count ที่ขาเท่ากับราว 0.26 V ที่ node ถ้าไม่ลบ signature จะเลื่อนไปราว 5 % ของ <i>A</i></li>
+  <li>ต้องทำ zero-cal ใหม่ทุกครั้งที่เปลี่ยน firmware หรือแก้วงจร และต้องทำด้วย firmware ที่อ่าน GPIO32 ด้วย</li>
+</ul>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+zero-cal ใช้ capture ที่ไม่มีชิ้นส่วน ซึ่งรู้แน่ว่า node ทั้งสองอยู่รอบ 0 V เพื่อหา offset ของแต่ละช่อง และจำค่า GPIO32 ณ ตอนนั้นไว้</div>
+
+<!-- ============================================================== 4 -->
+<h2 id="s-drift">แก้ offset ที่เลื่อนด้วยช่องอ้างอิง: <code>ref_corrected</code></h2>
+<p><b class="k">ปัญหา</b> offset ไม่คงที่ (<a class="ref" href="#s-ref"></a>) zero-cal ที่ทำไว้ไม่กี่นาทีก่อนอาจคลาดไปแล้วหลายสิบ mV ที่ node</p>
+<p><b class="k">ภาพ</b> <a class="ref" href="#f-drift"></a> ใช้ capture ไดโอดและ LED จริงทุกไฟล์ที่ใช้ zero-cal ชุดเดียวกัน เรียงตามลำดับที่วัดในวันนั้น
+ตอนที่ชิ้นส่วนไม่นำไฟ (ไบแอสย้อน) ไม่มีกระแส node B จึงควรเป็น 0 V พอดี</p>
+<figure id="f-drift"><img src="img/drift.svg" style="width: 100%">
+<figcaption>สังเกต: ถ้าไม่แก้ node B ลอยขึ้นไป 16–99 mV ทั้งที่ควรเป็น 0 และลอยมากน้อยตามที่ GPIO32 เลื่อน (ข)
+พอลบส่วนที่ GPIO32 เลื่อนออก เหลือ 3–18 mV ทุกไฟล์อยู่ในแถบ ±25 mV (วัดจริง 2026-11-27 คำนวณใหม่ด้วย <code>hardware/drift_run.burst_stats</code>)</figcaption></figure>
+<p><b class="k">หลักการ</b></p>
+<ul>
+  <li>GPIO32 อ่าน divider ที่เหมือนช่อง V และ I ทุกอย่าง แต่ขาเข้าต่อ GND มันจึงเลื่อนเท่ากับที่สองช่องเลื่อน</li>
+  <li>ดูว่า GPIO32 เลื่อนไปกี่ count นับจากตอนทำ zero-cal แล้วเลื่อน offset ของทั้งสองช่องเท่ากัน</li>
+  <li>ถ้าเลื่อนเกิน 150 count (ราว 1.4 V ที่ node) โค้ดปฏิเสธ เพราะแปลว่าสายของ GPIO32 หลุดหรือลอย ไม่ใช่ offset เลื่อน</li>
+</ul>
+<pre><span class="src">hardware/reader.py — ref_corrected()</span>    d = cap.ref_counts - cal_a.ref_counts
+    if abs(d) > MAX_REF_DRIFT_COUNTS:
+    return (replace(cal_a, offset_counts=cal_a.offset_counts + d),
+            replace(cal_b, offset_counts=cal_b.offset_counts + d), float(d))</pre>
+<table class="data code-ex">
+<tr><th>บรรทัด</th><th>ทำอะไร</th></tr>
+<tr><td>d = cap.ref_counts − cal_a.ref_counts</td><td>GPIO32 เลื่อนไปกี่ count นับจากตอน zero-cal</td></tr>
+<tr><td>if abs(d) > MAX_REF_DRIFT_COUNTS:</td><td>เลื่อนเกิน 150 count: ปฏิเสธ (บรรทัดถัดไป raise error)</td></tr>
+<tr><td>return (replace(…offset_counts + d), …)</td><td>เลื่อน offset ของทั้งสองช่องเท่ากัน และคืนค่า d ไว้รายงาน</td></tr>
+</table>
+<p><b class="k">ตัวเลขจริง</b></p>
+<ul>
+  <li>GPIO32 เลื่อน 1 count ทำให้ node B ที่ไม่แก้เลื่อนราว 9.2 mV ซึ่งตรงกับ 0.806 mV หารด้วย <i>g</i> ของช่อง D (เส้นประใน <a class="ref" href="#f-drift"></a> ข)</li>
+  <li>ในวันที่วัด GPIO32 เลื่อน 1.5–8.8 count</li>
+</ul>
+<div class="box warn"><b class="t">ระวัง: ยังตรวจแค่ช่วงสั้น</b>
+การแก้นี้ยังตรวจกับการวัดในวันเดียว และการวัดต่อเนื่องแค่ 2 นาที การวัดยาวหลายสิบนาทีและหลังปิด-เปิดเครื่อง (<code>hardware/drift_run.py</code>) ยังเป็นงานค้าง
+และถ้า zero-cal ทำด้วย firmware ที่ไม่อ่าน GPIO32 <code>ref_corrected</code> จะไม่มีค่าตั้งต้นให้เทียบ</div>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+GPIO32 เลื่อนเท่ากับที่สองช่องเลื่อน PC ลบส่วนที่มันเลื่อนจากตอน zero-cal ออกจากทั้งสองช่อง node B ที่ควรเป็น 0 จึงลดจาก 16–99 mV เหลือ 3–18 mV</div>
+
+<!-- ============================================================== 5 -->
+<h2 id="s-A">วัด A และจัดป้ายเฟสให้ตรง node A</h2>
+<p><b class="k">ปัญหา</b> ค่า A ที่ firmware คำนวณจากแบบ (<code>A_nominal_v</code> = 4.83 V ใน meta line) ไม่ตรงของจริง
+และป้ายเฟสจาก firmware คลาดจากคลื่นจริงเป็นมุมคงที่ (<a class="ref" href="#s-phase"></a>)</p>
+<p><b class="k">หลักการ</b></p>
+<ul>
+  <li><b>A วัดจากของจริง</b>: ครึ่งหนึ่งของช่วงระหว่าง percentile ที่ 1 กับ 99 ของแรงดัน node A
+      ใช้ percentile แทนค่าสูงสุด เพราะทนต่อ spike (ค่ากระโดดผิดปกติชั่วขณะ) ของ ADC ได้ดีกว่า</li>
+  <li><b>จัดป้ายเฟส</b>: node A คือคลื่นขับเอง เฟสของมันที่วัดได้จึงเป็น drive phase ที่แท้จริง
+      <code>drive_phase_shift</code> หามุม <i>d</i> ที่ทำให้ node A = <i>A</i> sin(phase + <i>d</i>) แล้วบวก <i>d</i> เข้ากับป้ายของทุกจุด</li>
+  <li>V กับ I ไม่ถูกแตะเลย เปลี่ยนแค่ป้าย มุมระหว่าง V กับ I จึงคงเดิม</li>
+</ul>
+<div class="skip">
+<p>การหามุมใช้หลักเดียวกับ lock-in (<a class="ref" href="#ch-auto"></a>): คูณสัญญาณด้วย e<sup>−<i>j</i>φ</sup> แล้วเฉลี่ยตลอดรอบที่ครบ</p>
+<div class="eq"><i>z</i> = mean[ (<i>a</i> − ā) · e<sup>−<i>j</i>φ</sup> ],&nbsp;&nbsp;ถ้า <i>a</i> = <i>A</i> sin(φ + <i>d</i>) จะได้ <i>z</i> = <i>A</i> e<sup><i>jd</i></sup> / (2<i>j</i>)
+&nbsp;&nbsp;⇒&nbsp;&nbsp;<i>d</i> = arg(2<i>j</i> · <i>z</i>)</div>
+</div>
+<p><b class="k">ตัวเลขจริง</b> capture R 1 kΩ ที่ 1 kHz (คำนวณใหม่):</p>
+<ul>
+  <li>A ที่วัดได้ 4.67 V ขณะที่ firmware ประมาณไว้ 4.83 V</li>
+  <li>ป้ายเฟสถูกเลื่อน −15.8°</li>
+  <li>ถ้าไม่จัดเฟส feature <code>symmetry</code> ได้ 0.85 แทน 1.00 และ p_faulty (ความน่าจะเป็นที่โมเดลให้ว่าเสีย) ได้ 0.05 แทน 0.00
+      โมเดลยังตอบ GOOD แต่เข้าใกล้เส้นแบ่งโดยไม่จำเป็น</li>
+</ul>
+<div class="box why"><b class="t">ทำไมจัดจาก node A ได้ แต่ห้ามจัดจากรูปทรงของชิ้นส่วน</b>
+หลักข้อ 2 ของโปรเจกต์คือเฟสต้องมาจากตัวขับ ไม่ใช่จากรูปทรงของ loop node A คือตัวขับจริง การใช้ node A จึงเป็นการวัดตัวขับให้แม่นขึ้น
+ถ้าไปจัดให้รูปทรงของชิ้นส่วน “ดูสมมาตร” แทน จะลบข้อมูลที่ใช้บอก fault ออกไปเอง</div>
+<div class="box key"><b class="t">จำแค่นี้พอ</b>
+A วัดจาก node A ด้วย percentile 1–99 ป้ายเฟสถูกเลื่อนจน node A = <i>A</i> sin(phase) ทั้งสองอย่างไม่แตะค่า V และ I</div>
+
+<!-- ============================================================== 6 -->
+<h2 id="s-rawdict">ผลลัพธ์: raw dict</h2>
+<p><code>frontend_to_raw</code> คืน dict ห้าคีย์ตาม <code>docs/DATA_CONTRACT.md</code> §1:</p>
+<pre>{"v": อาเรย์แรงดันคร่อม DUT (V), "i": อาเรย์กระแส (A), "phase": อาเรย์ drive phase (rad),
+ "A": แอมพลิจูดที่วัดได้ที่ node A (V), "Rr": ค่า Rr ในวงจร (Ω)}</pre>
+<p>ถ้าส่ง <code>info={}</code> เข้าไปด้วย จะได้ <code>ref_drift_counts</code> (GPIO32 เลื่อนไปเท่าไร) และ <code>phase_shift_deg</code> (เลื่อนป้ายไปกี่องศา) กลับมา
+เล่น capture ที่บันทึกไว้ซ้ำได้โดยไม่ต้องมีบอร์ด:</p>
+<pre>python3 hardware/reader.py --file hardware/captures/2026-11-27_mf1k_R1k.txt --frontend --rr 1022 \
+    --zero hardware/captures/2026-11-27_mf1k_zero_ref_noDUT.txt --verify</pre>
+<p>คำสั่งนี้รายงานว่าเลื่อนป้ายไป −15.8°, GPIO32 เลื่อน +2.6 count และตอบ GOOD ชนิด R</p>
+<div class="box warn"><b class="t">ระวัง: Rr ต้องเป็นค่าในวงจร</b>
+ส่ง <code>--rr 1022</code> ไม่ใช่ 1000 และ 217.6 ไม่ใช่ 220 ค่าที่ส่งไม่มีผลกับรูปทรงที่ ML เห็น เพราะ I = V<sub>B</sub>/Rr
+แล้วตอน normalize คูณ Rr กลับ ได้ I·Rr/A = V<sub>B</sub>/A แต่มีผลโดยตรงกับค่าโอห์มหรือนาโนฟารัดที่แสดง
+และกับการเช็กช่วง |Z|/Rr ของ <code>judge</code> (<a class="ref" href="#s-judge"></a>)</div>
+
+<div class="qa"><b class="t">คำถามทบทวน</b>
+<p class="q">1. ถ้าทำ zero-cal ตอนที่ลืมถอด R 1 kΩ ออก จะเกิดอะไร</p>
+<p class="a">node B จะแกว่งตามคลื่นขับราวครึ่งหนึ่งของ node A เกินเกณฑ์ 2 % มาก <code>zero_cal</code> จึงปฏิเสธ
+ถ้าไม่มีเกณฑ์นี้ ค่าเฉลี่ยของ node B ยังพอใช้ได้ แต่ผู้ใช้จะไม่รู้ว่า capture นั้นไม่ใช่สภาพ “ไม่มีชิ้นส่วน” จริง</p>
+<p class="q">2. GPIO32 เลื่อนไป +8 count จากตอน zero-cal ถ้าไม่แก้ กระแสปลอมที่ Rr ตำแหน่ง 1k เป็นเท่าไร</p>
+<p class="a">node B เลื่อนราว 8 × 9.2 ≈ 74 mV กระแสปลอม = 74 mV / 1022 Ω ≈ 72 µA ราว 1.6 % ของกระแสสูงสุดที่ตำแหน่งนี้ (4.6 mA)
+ที่ Rr ตำแหน่ง 100k กระแสปลอมเท่ากันในหน่วย V<sub>B</sub>/A แต่กระแสจริงเล็กลงร้อยเท่า สัดส่วนจึงเท่าเดิมในรูปทรง (ราว 1.6 % ของ <i>A</i>)</p>
+<p class="q">3. ทำไมการเลื่อนป้ายเฟสทั้งชุดไม่เปลี่ยนค่า |Z| หรือมุมของ C</p>
+<p class="a">เพราะเลื่อนป้ายของทุกจุดเท่ากัน ทั้ง V และ I ไม่เปลี่ยน อัตราส่วนแอมพลิจูดและมุมระหว่าง V กับ I จึงคงเดิม
+ที่เปลี่ยนคือตำแหน่งที่จุดแต่ละจุดถูกวางใน 360 ช่องของ signature ซึ่งตอนนี้ตรงกับ drive phase จริง</p>
+</div>
