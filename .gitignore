@@ -13,3 +13,6 @@ data/
 .claude/
 # local workspace: the board pane, logs, zero-cal, captures (docs/RUN_ON_WINDOWS.md)
 /tools/
+
+# Progress logbooks (local only, not in the public repo)
+Logbook*.pdf
