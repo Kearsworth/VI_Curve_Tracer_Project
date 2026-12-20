@@ -11,7 +11,8 @@ data/
 .DS_Store
 .pytest_cache/
 .claude/
-# local workspace: the board pane, logs, zero-cal, captures (docs/RUN_ON_WINDOWS.md)
+# local workspace: logs, zero-cal, captures, the owner's tmux scripts. Only board_page.py,
+# show_last.py and live_dashboard.py are tracked (added with git add -f; docs/RUN_ON_WINDOWS.md 9)
 /tools/
 
 # Progress logbooks (local only, not in the public repo)
