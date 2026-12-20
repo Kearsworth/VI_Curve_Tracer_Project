@@ -1,0 +1,69 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "Batch.dc.html": {
+      "h": 900,
+      "title": "3 · ทดสอบเป็นชุด",
+      "w": 1440,
+      "x": 3040,
+      "y": 0
+    },
+    "Compare.dc.html": {
+      "h": 900,
+      "title": "2 · เทียบกับชิ้นดี",
+      "w": 1440,
+      "x": 1520,
+      "y": 0
+    },
+    "History.dc.html": {
+      "h": 900,
+      "title": "4 · ประวัติ",
+      "w": 1440,
+      "x": 0,
+      "y": 1020
+    },
+    "Main.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "title": "1 · หน้าวัดสด",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "Settings.dc.html": {
+      "h": 900,
+      "title": "5 · ตั้งค่า",
+      "w": 1440,
+      "x": 1520,
+      "y": 1020
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-12-20T06:30:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "notes": {
+    "t1": {
+      "kind": "title1",
+      "maxW": 4480,
+      "text": "VI Tracer · ร่าง UI (ข้อมูลในภาพเป็นตัวอย่าง)",
+      "w": 240,
+      "x": 0,
+      "y": -260
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Compare.dc.html",
+    "Batch.dc.html",
+    "History.dc.html",
+    "Settings.dc.html"
+  ],
+  "pages": [],
+  "title": "ออกแบบ UI โปรแกรม VI Curve Tracer (COE2026-15)"
+}

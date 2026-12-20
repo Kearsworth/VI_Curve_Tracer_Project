@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><title>VI Tracer · ตั้งค่า</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>body{margin:0;background:#0F1419}button{font-family:inherit}a{color:#9AA7B5}a:hover{color:#E8EDF2}</style></head><body>
+
+<div style="width:1440px;height:900px;box-sizing:border-box;background:#0F1419;color:#E8EDF2;font-family:'IBM Plex Sans Thai',system-ui,sans-serif;font-size:14px;display:flex;flex-direction:column;overflow:hidden">
+<div style="height:56px;flex:none;display:flex;align-items:center;gap:24px;padding:0 20px;background:#141A21;border-bottom:1px solid #2C3642">
+  <div style="display:flex;align-items:center;gap:10px">
+    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><ellipse cx="13" cy="13" rx="11" ry="6" transform="rotate(-35 13 13)" fill="none" stroke="#3DDCC0" stroke-width="2.2"></ellipse></svg>
+    <span style="font-weight:700;font-size:16px;letter-spacing:.2px">VI Tracer</span>
+    <span style="font-size:12px;color:#9AA7B5;font-family:'IBM Plex Mono',monospace">COE2026-15</span>
+  </div>
+  <nav style="display:flex;gap:4px;margin-left:12px">
+    <a href="01_measure.html" style="padding:8px 16px;border-radius:8px;color:#9AA7B5;text-decoration:none">วัด</a>
+    <a href="02_compare.html" style="padding:8px 16px;border-radius:8px;color:#9AA7B5;text-decoration:none">เทียบกับชิ้นดี</a>
+    <a href="03_batch.html" style="padding:8px 16px;border-radius:8px;color:#9AA7B5;text-decoration:none">ทดสอบเป็นชุด</a>
+    <a href="04_history.html" style="padding:8px 16px;border-radius:8px;color:#9AA7B5;text-decoration:none">ประวัติ</a>
+    <a href="05_settings.html" style="padding:8px 16px;border-radius:8px;background:#1E2630;color:#E8EDF2;font-weight:600;border-bottom:2px solid #3DDCC0;text-decoration:none">ตั้งค่า</a>
+  </nav>
+  <div style="margin-left:auto;display:flex;align-items:center;gap:16px">
+    <span style="display:flex;align-items:center;gap:8px;font-size:13px;color:#9AA7B5"><span style="width:8px;height:8px;border-radius:50%;background:#4ADE80"></span>ESP32 · COM5 · เชื่อมต่อแล้ว</span>
+    <span style="font-size:13px;color:#9AA7B5">ผู้ทดสอบ <b style="color:#E8EDF2;font-weight:500">สมชาย</b></span>
+  </div>
+</div>
+
+<div style="flex:1;min-height:0;display:flex;gap:16px;padding:16px">
+  <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:16px">
+    <div style="background:#171D24;border:1px solid #2C3642;border-radius:12px;padding:16px">
+      <div style="font-size:12px;color:#9AA7B5;font-weight:600;letter-spacing:.6px;margin-bottom:8px">การเชื่อมต่อบอร์ด</div>
+      <div style="display:flex;align-items:center;gap:10px;background:#1E2630;border-radius:8px;padding:12px 14px;margin-bottom:6px"><span style="width:10px;height:10px;border-radius:50%;background:#4ADE80;flex:none"></span><span style="font-size:14px">พบ ESP32 อัตโนมัติ · <span style="font-family:'IBM Plex Mono',monospace">COM5</span> · USB-Serial</span><span style="margin-left:auto"><button style="height:36px;padding:0 14px;border-radius:8px;border:1px solid #3A4757;background:#1E2630;color:#E8EDF2;font-size:13px;cursor:pointer;white-space:nowrap">ค้นหาใหม่</button></span></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid #26303A"><div><div style="font-size:14px">ต่ออัตโนมัติเมื่อเสียบสาย</div><div style="font-size:12px;color:#9AA7B5;margin-top:2px;line-height:1.5">โปรแกรมหาบอร์ดจากรหัสผู้ผลิต USB ไม่ต้องเลือก port เอง</div></div><span style="width:40px;height:22px;border-radius:11px;background:#3DDCC0;position:relative;flex:none"><span style="position:absolute;right:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#06251F"></span></span></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid #26303A"><div><div style="font-size:14px">Port (ใช้เมื่อหาอัตโนมัติไม่เจอ)</div><div style="font-size:12px;color:#9AA7B5;margin-top:2px;line-height:1.5">เหมาะกับกรณีเสียบบอร์ดหลายตัว</div></div><span style="min-width:150px;box-sizing:border-box;padding:8px 12px;border:1px solid #3A4757;border-radius:8px;font-size:13px;display:flex;justify-content:space-between;gap:12px">COM5<span style="color:#9AA7B5">▾</span></span></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid #26303A"><div><div style="font-size:14px">ความเร็วสื่อสาร</div><div style="font-size:12px;color:#9AA7B5;margin-top:2px;line-height:1.5">ตั้งตามเฟิร์มแวร์ ไม่ต้องแก้</div></div><span style="font-family:'IBM Plex Mono',monospace;font-size:13px;color:#C9D3DD;white-space:nowrap">ตามเฟิร์มแวร์</span></div>
+    </div>
+    <div style="background:#171D24;border:1px solid #2C3642;border-radius:12px;padding:16px;flex:1">
+      <div style="font-size:12px;color:#9AA7B5;font-weight:600;letter-spacing:.6px;margin-bottom:8px">สอบเทียบ (Calibration)</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid #26303A"><div><div style="font-size:14px">Zero-cal</div><div style="font-size:12px;color:#9AA7B5;margin-top:2px;line-height:1.5">ล่าสุด 2026-12-03 · ทำเมื่อเปลี่ยนบอร์ด หรือค่าเริ่มเพี้ยน ต้องเปิดจุดวัดโดยไม่ต่อชิ้นส่วน</div></div><button style="height:36px;padding:0 14px;border-radius:8px;border:1px solid #3A4757;background:#1E2630;color:#E8EDF2;font-size:13px;cursor:pointer;white-space:nowrap">ทำ zero-cal ใหม่</button></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid #26303A"><div><div style="font-size:14px">ตรวจ drift (ออฟเซ็ต GPIO32)</div><div style="font-size:12px;color:#9AA7B5;margin-top:2px;line-height:1.5">ผลล่าสุด: ไม่เกินเกณฑ์ · ตรวจอัตโนมัติหลังวัดทุกครั้ง</div></div><button style="height:36px;padding:0 14px;border-radius:8px;border:1px solid #3A4757;background:#1E2630;color:#E8EDF2;font-size:13px;cursor:pointer;white-space:nowrap">ตรวจตอนนี้</button></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid #26303A"><div><div style="font-size:14px">เตือนเมื่อ zero-cal เก่ากว่า</div><div style="font-size:12px;color:#9AA7B5;margin-top:2px;line-height:1.5">แสดงแถบเตือนในหน้าวัดเมื่อเกินกำหนด</div></div><span style="min-width:150px;box-sizing:border-box;padding:8px 12px;border:1px solid #3A4757;border-radius:8px;font-size:13px;display:flex;justify-content:space-between;gap:12px">30 วัน<span style="color:#9AA7B5">▾</span></span></div>
+    </div>
+  </div>
+  <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:16px">
+    <div style="background:#171D24;border:1px solid #2C3642;border-radius:12px;padding:16px">
+      <div style="font-size:12px;color:#9AA7B5;font-weight:600;letter-spacing:.6px;margin-bottom:8px">การวัดและเกณฑ์ตัดสิน</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid #26303A"><div><div style="font-size:14px">ช่วงวัดอัตโนมัติ (ค่าเริ่มต้น)</div><div style="font-size:12px;color:#9AA7B5;margin-top:2px;line-height:1.5">ปิดได้เฉพาะตอนทดลอง ผลตัดสินอาจเพี้ยนถ้าเลือกช่วงนอกที่โมเดลฝึก</div></div><span style="width:40px;height:22px;border-radius:11px;background:#3DDCC0;position:relative;flex:none"><span style="position:absolute;right:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#06251F"></span></span></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid #26303A"><div><div style="font-size:14px">วัดต่อเนื่อง (ค่าเริ่มต้น)</div></div><span style="width:40px;height:22px;border-radius:11px;background:#2C3642;position:relative;flex:none"><span style="position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#9AA7B5"></span></span></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid #26303A"><div><div style="font-size:14px">แอมพลิจูดขับสัญญาณ</div><div style="font-size:12px;color:#9AA7B5;margin-top:2px;line-height:1.5">กำหนดในเฟิร์มแวร์ของบอร์ด แก้จากโปรแกรมไม่ได้</div></div><span style="font-family:'IBM Plex Mono',monospace;font-size:13px;color:#C9D3DD;white-space:nowrap">≈ 4.66 V</span></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid #26303A"><div><div style="font-size:14px">ช่วง REVIEW ของโมเดล</div><div style="font-size:12px;color:#9AA7B5;margin-top:2px;line-height:1.5">กำหนดไว้ในขั้นตัดสินผล (p_faulty)</div></div><span style="font-family:'IBM Plex Mono',monospace;font-size:13px;color:#C9D3DD;white-space:nowrap">0.3 – 0.7</span></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid #26303A"><div><div style="font-size:14px">เกณฑ์ deviation ตั้งต้น (เทียบชิ้นดี)</div><div style="font-size:12px;color:#9AA7B5;margin-top:2px;line-height:1.5">ปรับต่อชิ้นได้ในหน้าเทียบ</div></div><span style="font-family:'IBM Plex Mono',monospace;font-size:13px;color:#C9D3DD;white-space:nowrap">0.10</span></div>
+    </div>
+    <div style="background:#171D24;border:1px solid #2C3642;border-radius:12px;padding:16px">
+      <div style="font-size:12px;color:#9AA7B5;font-weight:600;letter-spacing:.6px;margin-bottom:8px">ข้อมูลและรายงาน</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid #26303A"><div><div style="font-size:14px">ผู้ทดสอบ</div><div style="font-size:12px;color:#9AA7B5;margin-top:2px;line-height:1.5">พิมพ์ลงรายงานและประวัติทุกครั้ง</div></div><span style="min-width:150px;box-sizing:border-box;padding:8px 12px;border:1px solid #3A4757;border-radius:8px;font-size:13px;display:flex;justify-content:space-between;gap:12px">สมชาย<span style="color:#9AA7B5">▾</span></span></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid #26303A"><div><div style="font-size:14px">โฟลเดอร์เก็บผลและข้อมูลดิบ</div></div><span style="font-family:'IBM Plex Mono',monospace;font-size:13px;color:#C9D3DD;white-space:nowrap">Documents\VI-Tracer</span></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid #26303A"><div><div style="font-size:14px">รูปแบบส่งออกเริ่มต้น</div></div><span style="min-width:150px;box-sizing:border-box;padding:8px 12px;border:1px solid #3A4757;border-radius:8px;font-size:13px;display:flex;justify-content:space-between;gap:12px">CSV + PDF<span style="color:#9AA7B5">▾</span></span></div>
+    </div>
+    <div style="background:#171D24;border:1px solid #2C3642;border-radius:12px;padding:16px;flex:1">
+      <div style="font-size:12px;color:#9AA7B5;font-weight:600;letter-spacing:.6px;margin-bottom:8px">เกี่ยวกับโมเดล</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid #26303A"><div><div style="font-size:14px">Random Forest + Isolation Forest</div><div style="font-size:12px;color:#9AA7B5;margin-top:2px;line-height:1.5">เทรนด้วยข้อมูลสังเคราะห์ ตรวจกับข้อมูลจริง 53 ชิ้น</div></div><span style="font-family:'IBM Plex Mono',monospace;font-size:13px;color:#C9D3DD;white-space:nowrap">ใช้งานอยู่</span></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid #26303A"><div><div style="font-size:14px">ตรวจความตรงกันของโมเดลกับโค้ด (extractor_id)</div><div style="font-size:12px;color:#9AA7B5;margin-top:2px;line-height:1.5">ถ้าไม่ตรง โปรแกรมจะไม่ยอมวัดจนกว่าจะเทรนใหม่</div></div><span style="color:#4ADE80;font-size:13px;white-space:nowrap">✓ ตรงกัน</span></div>
+    </div>
+  </div>
+</div>
+
+</div>
+</body></html>
